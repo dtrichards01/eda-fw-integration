@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eda-fwstatus
+  namespace: eda-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: eda-fwstatus
+rules:
+  - apiGroups: ["firewall.eda.labs"]
+    resources: ["firewalls", "firewallinterfaces", "firewallreports"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: ["firewall.eda.labs"]
+    resources: ["firewallinventories"]
+    verbs: ["get", "list", "create", "delete"]
+  - apiGroups: ["firewall.eda.labs"]
+    resources: ["firewalls/status", "firewallinterfaces/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list"]
+  - apiGroups: ["services.eda.nokia.com"]
+    resources: ["bridgedomains"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: eda-fwstatus
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: eda-fwstatus
+subjects:
+  - kind: ServiceAccount
+    name: eda-fwstatus
+    namespace: eda-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eda-fwstatus
+  namespace: eda-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: eda-fwstatus
+  template:
+    metadata:
+      labels:
+        app: eda-fwstatus
+    spec:
+      serviceAccountName: eda-fwstatus
+      imagePullSecrets:
+        - name: ghcr-dtrichards01
+      containers:
+        - name: fwstatus
+          image: ghcr.io/dtrichards01/private-eda-registry/fwstatus:v1.3.13
+          args: ["-all-namespaces", "-interval", "30s"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi

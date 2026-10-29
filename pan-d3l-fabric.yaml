@@ -1,0 +1,38 @@
+apiVersion: fabrics.eda.nokia.com/v1
+kind: Fabric
+metadata:
+  name: pan-d3l
+  namespace: clab-pan-d3l
+spec:
+  systemPoolIPv4: systemipv4-pool
+  underlayProtocol:
+    protocols:
+      - EBGP
+    bgp:
+      asnPool: asn-pool
+    bfd:
+      enabled: true
+      desiredMinTransmitIntMs: 1000
+      requiredMinReceiveIntMs: 1000
+      requiredMinEchoReceiveIntMs: 1000
+      detectionMultiplier: 3
+  overlayProtocol:
+    protocol: IBGP
+    bgp:
+      autonomousSystem: 65001
+      clusterID: "1.1.1.1"
+      rrNodeSelectors:
+        - role=spine,fabric=pan-d3l
+      rrClientNodeSelectors:
+        - role=leaf,fabric=pan-d3l
+  spines:
+    spineNodeSelectors:
+      - role=spine,fabric=pan-d3l
+  leafs:
+    leafNodeSelectors:
+      - role=leaf,fabric=pan-d3l
+  interSwitchLinks:
+    ipMTU: 1500
+    poolIPv4: ipv4-pool
+    linkSelectors:
+      - eda.nokia.com/role=interSwitch

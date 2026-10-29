@@ -1,0 +1,119 @@
+# Summary and topology diagram: firewall/docs/SUMMARY.md
+# Topology diagram and current firewall behavior: firewall/docs/README.md
+# Small 7220 IXR-D3L fabric with three firewall VMs for EDA app testing.
+# Host: k0r4 (nokia@100.124.186.51). Does not share a docker network with
+# clab-3-site-bl-spine or the DCI SRL lab.
+#
+# Firewall zones. Each zone is a VRF on one leaf: a client BD + IRB gateway,
+# and a /30 routed port to the firewall with eBGP on it.
+#   leaf1 (firewall-zone=inside):  pan-inside, fg-inside
+#   leaf2 (firewall-zone=outside): pan-outside, fg-outside
+# FortiGate 2 is the EVPN firewall on spine1 e1-3 and spine2 e1-3, with
+# clients client5 / client6 on leaf e1-7.
+#
+# The firewalls are VMs, not containerlab nodes. Their ports are the host
+# bridges below, which ~/fw-vms/start-fw-vms.sh creates before deploy:
+#   br-pan-inside / br-pan-outside: TAPs to the Palo Alto VM on this host.
+#   br-fg-data / br-fg-outside: VXLAN 10021 / 10022 to FortiGate 1 on .50.
+#   br-fg2-inside / br-fg2-outside: VXLAN 10023 / 10024 to FortiGate 2 on .50.
+# Talos #2 (100.124.186.52) needs 172.31.252.0/24 via 100.124.186.51
+# before clab-connector integrate. PAN-OS is not an EDA TopoNode.
+name: pan-d3l
+
+mgmt:
+  network: pan-d3l
+  ipv4-subnet: 172.31.252.0/24
+
+topology:
+  kinds:
+    nokia_srlinux:
+      image: ghcr.io/nokia/srlinux:26.7.1
+    linux:
+      image: ghcr.io/hellt/network-multitool:latest
+
+  nodes:
+    spine1:
+      kind: nokia_srlinux
+      type: ixr-d3l
+      mgmt-ipv4: 172.31.252.11
+    spine2:
+      kind: nokia_srlinux
+      type: ixr-d3l
+      mgmt-ipv4: 172.31.252.12
+    leaf1:
+      kind: nokia_srlinux
+      type: ixr-d3l
+      mgmt-ipv4: 172.31.252.21
+    leaf2:
+      kind: nokia_srlinux
+      type: ixr-d3l
+      mgmt-ipv4: 172.31.252.22
+
+    # Palo Alto inside and outside. Gateway is the leaf IRB.
+    client1:
+      kind: linux
+      mgmt-ipv4: 172.31.252.31
+      exec:
+        - bash -c "ip link set eth1 up && ip addr replace 10.31.1.10/24 dev eth1 && ip route replace 10.31.2.0/24 via 10.31.1.1"
+    client2:
+      kind: linux
+      mgmt-ipv4: 172.31.252.32
+      exec:
+        - bash -c "ip link set eth1 up && ip addr replace 10.31.2.10/24 dev eth1 && ip route replace 10.31.1.0/24 via 10.31.2.1"
+    # FortiGate 1 inside and outside. Gateway is the leaf IRB.
+    client3:
+      kind: linux
+      mgmt-ipv4: 172.31.252.33
+      exec:
+        - bash -c "ip link set eth1 up && ip addr replace 10.21.1.10/24 dev eth1 && ip route replace 10.21.2.0/24 via 10.21.1.1"
+    client4:
+      kind: linux
+      mgmt-ipv4: 172.31.252.34
+      exec:
+        - bash -c "ip link set eth1 up && ip addr replace 10.21.2.10/24 dev eth1 && ip route replace 10.21.1.0/24 via 10.21.2.1"
+    # FortiGate 2 local and remote. Gateway is the FortiGate 2 service address.
+    client5:
+      kind: linux
+      mgmt-ipv4: 172.31.252.35
+      exec:
+        - bash -c "ip link set eth1 up && ip addr replace 10.200.0.3/24 dev eth1 && ip route replace 10.201.0.0/24 via 10.200.0.1"
+    client6:
+      kind: linux
+      mgmt-ipv4: 172.31.252.36
+      exec:
+        - bash -c "ip link set eth1 up && ip addr replace 10.201.0.2/24 dev eth1 && ip route replace 10.200.0.0/24 via 10.201.0.1"
+
+    br-pan-inside:
+      kind: bridge
+    br-pan-outside:
+      kind: bridge
+    br-fg-data:
+      kind: bridge
+    br-fg-outside:
+      kind: bridge
+    br-fg2-inside:
+      kind: bridge
+    br-fg2-outside:
+      kind: bridge
+
+  links:
+    - endpoints: ["leaf1:e1-1", "spine1:e1-1"]
+    - endpoints: ["leaf1:e1-2", "spine2:e1-1"]
+    - endpoints: ["leaf2:e1-1", "spine1:e1-2"]
+    - endpoints: ["leaf2:e1-2", "spine2:e1-2"]
+
+    - endpoints: ["client1:eth1", "leaf1:e1-3"]
+    - endpoints: ["client2:eth1", "leaf2:e1-3"]
+    - endpoints: ["client3:eth1", "leaf1:e1-6"]
+    - endpoints: ["client4:eth1", "leaf2:e1-6"]
+    - endpoints: ["client5:eth1", "leaf1:e1-7"]
+    - endpoints: ["client6:eth1", "leaf2:e1-7"]
+
+    # Routed firewall links.
+    - endpoints: ["leaf1:e1-4", "br-pan-inside:be1-4-leaf1"]
+    - endpoints: ["leaf2:e1-4", "br-pan-outside:be1-4-leaf2"]
+    - endpoints: ["leaf1:e1-5", "br-fg-data:be1-5-leaf1"]
+    - endpoints: ["leaf2:e1-5", "br-fg-outside:be1-5-leaf2"]
+    # FortiGate 2 underlay.
+    - endpoints: ["spine1:e1-3", "br-fg2-inside:be1-3-spine1"]
+    - endpoints: ["spine2:e1-3", "br-fg2-outside:be1-3-spine2"]

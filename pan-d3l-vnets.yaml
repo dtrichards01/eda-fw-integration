@@ -1,0 +1,491 @@
+# Firewall zones. One VNET per zone, on one leaf (TopoNode label firewall-zone):
+#   client port -> bridge domain -> IRB gateway (.1/24) in the zone VRF
+#   firewall port -> routed interface (/30, leaf .1, firewall .2) in the zone VRF
+#   eBGP on the routed interface; the zone exports its local subnets only.
+# Inside and outside VRFs share no routes, so the firewall is the only path
+# between them. Each VRF has its own AS, so a route that crossed the firewall
+# does not carry the receiving VRF's AS.
+apiVersion: routingpolicies.eda.nokia.com/v1
+kind: Policy
+metadata:
+  name: fw-zone-export
+  namespace: clab-pan-d3l
+spec:
+  defaultAction:
+    policyResult: Reject
+  statements:
+    - name: "10"
+      match:
+        protocol: Local
+      action:
+        policyResult: Accept
+---
+apiVersion: services.eda.nokia.com/v2
+kind: VirtualNetwork
+metadata:
+  name: pan-inside
+  namespace: clab-pan-d3l
+spec:
+  routers:
+    - name: pan-inside-vrf
+      spec:
+        description: Palo Alto inside zone VRF.
+        type: Simple
+        routerID: 10.31.255.1
+        nodeSelectors:
+          - firewall-zone=inside,fabric=pan-d3l
+        bgp:
+          enabled: true
+          autonomousSystem: 65011
+          ebgpPreference: 170
+          ibgpPreference: 170
+          ipv4Unicast:
+            enabled: true
+          minWaitToAdvertiseSeconds: 0
+          rapidWithdrawl: true
+          waitForFIBInstall: false
+  bridgeDomains:
+    - name: pan-inside
+      spec:
+        type: EVPNVXLAN
+        eviPool: evi-pool
+        macLimit: 2000
+        macLearning:
+          enabled: true
+          agingTimeSeconds: 300
+        encapOptions:
+          vxlan:
+            tunnelIndexPool: tunnel-index-pool
+            vniPool: vni-pool
+  vlans:
+    - name: pan-inside
+      spec:
+        bridgeDomain: pan-inside
+        vlanID: "null"
+        interfaceSelectors:
+          - eda.nokia.com/vnet=pan-inside
+  bridgeInterfaces: []
+  irbInterfaces:
+    - name: pan-inside-gw
+      spec:
+        description: client1 gateway
+        bridgeDomain: pan-inside
+        router: pan-inside-vrf
+        ipMTU: 1500
+        indexAllocation:
+          indexPool: irb-subif-pool
+          mode: GlobalPool
+        ipAddresses:
+          - node: leaf1
+            ipv4Address:
+              ipPrefix: 10.31.1.1/24
+              primary: true
+              anycast: false
+  routedInterfaces:
+    - name: pan-inside-transit
+      spec:
+        description: Palo Alto ethernet1/1 inside
+        interface: leaf1-ethernet-1-4
+        router: pan-inside-vrf
+        vlanID: "null"
+        ipMTU: 1500
+        ipv4Addresses:
+          - ipPrefix: 10.31.11.1/30
+            primary: true
+  protocols:
+    bgp:
+      bgpGroups:
+        - name: pan-inside-ebgp
+          spec:
+            description: Palo Alto inside eBGP
+            localAS:
+              autonomousSystem: 65011
+            peerAS:
+              autonomousSystem: 65100
+            exportPolicies:
+              - fw-zone-export
+            ipv4Unicast:
+              enabled: true
+      bgpPeers:
+        - name: pan-inside-palo-alto
+          spec:
+            description: Palo Alto ethernet1/1 inside
+            group: pan-inside-ebgp
+            interface: pan-inside-transit
+            interfaceKind: RoutedInterface
+            node: leaf1
+            peerIP: 10.31.11.2
+            localAS:
+              autonomousSystem: 65011
+            peerAS:
+              autonomousSystem: 65100
+            ipv4Unicast:
+              enabled: true
+---
+apiVersion: services.eda.nokia.com/v2
+kind: VirtualNetwork
+metadata:
+  name: pan-outside
+  namespace: clab-pan-d3l
+spec:
+  routers:
+    - name: pan-outside-vrf
+      spec:
+        description: Palo Alto outside zone VRF.
+        type: Simple
+        routerID: 10.31.255.2
+        nodeSelectors:
+          - firewall-zone=outside,fabric=pan-d3l
+        bgp:
+          enabled: true
+          autonomousSystem: 65012
+          ebgpPreference: 170
+          ibgpPreference: 170
+          ipv4Unicast:
+            enabled: true
+          minWaitToAdvertiseSeconds: 0
+          rapidWithdrawl: true
+          waitForFIBInstall: false
+  bridgeDomains:
+    - name: pan-outside
+      spec:
+        type: EVPNVXLAN
+        eviPool: evi-pool
+        macLimit: 2000
+        macLearning:
+          enabled: true
+          agingTimeSeconds: 300
+        encapOptions:
+          vxlan:
+            tunnelIndexPool: tunnel-index-pool
+            vniPool: vni-pool
+  vlans:
+    - name: pan-outside
+      spec:
+        bridgeDomain: pan-outside
+        vlanID: "null"
+        interfaceSelectors:
+          - eda.nokia.com/vnet=pan-outside
+  bridgeInterfaces: []
+  irbInterfaces:
+    - name: pan-outside-gw
+      spec:
+        description: client2 gateway
+        bridgeDomain: pan-outside
+        router: pan-outside-vrf
+        ipMTU: 1500
+        indexAllocation:
+          indexPool: irb-subif-pool
+          mode: GlobalPool
+        ipAddresses:
+          - node: leaf2
+            ipv4Address:
+              ipPrefix: 10.31.2.1/24
+              primary: true
+              anycast: false
+  routedInterfaces:
+    - name: pan-outside-transit
+      spec:
+        description: Palo Alto ethernet1/2 outside
+        interface: leaf2-ethernet-1-4
+        router: pan-outside-vrf
+        vlanID: "null"
+        ipMTU: 1500
+        ipv4Addresses:
+          - ipPrefix: 10.31.12.1/30
+            primary: true
+  protocols:
+    bgp:
+      bgpGroups:
+        - name: pan-outside-ebgp
+          spec:
+            description: Palo Alto outside eBGP
+            localAS:
+              autonomousSystem: 65012
+            peerAS:
+              autonomousSystem: 65100
+            exportPolicies:
+              - fw-zone-export
+            ipv4Unicast:
+              enabled: true
+      bgpPeers:
+        - name: pan-outside-palo-alto
+          spec:
+            description: Palo Alto ethernet1/2 outside
+            group: pan-outside-ebgp
+            interface: pan-outside-transit
+            interfaceKind: RoutedInterface
+            node: leaf2
+            peerIP: 10.31.12.2
+            localAS:
+              autonomousSystem: 65012
+            peerAS:
+              autonomousSystem: 65100
+            ipv4Unicast:
+              enabled: true
+---
+apiVersion: services.eda.nokia.com/v2
+kind: VirtualNetwork
+metadata:
+  name: fg-inside
+  namespace: clab-pan-d3l
+spec:
+  routers:
+    - name: fg-inside-vrf
+      spec:
+        description: FortiGate 1 inside zone VRF.
+        type: Simple
+        routerID: 10.21.255.1
+        nodeSelectors:
+          - firewall-zone=inside,fabric=pan-d3l
+        bgp:
+          enabled: true
+          autonomousSystem: 65021
+          ebgpPreference: 170
+          ibgpPreference: 170
+          ipv4Unicast:
+            enabled: true
+          minWaitToAdvertiseSeconds: 0
+          rapidWithdrawl: true
+          waitForFIBInstall: false
+  bridgeDomains:
+    - name: fg-inside
+      spec:
+        type: EVPNVXLAN
+        eviPool: evi-pool
+        macLimit: 2000
+        macLearning:
+          enabled: true
+          agingTimeSeconds: 300
+        encapOptions:
+          vxlan:
+            tunnelIndexPool: tunnel-index-pool
+            vniPool: vni-pool
+  vlans:
+    - name: fg-inside
+      spec:
+        bridgeDomain: fg-inside
+        vlanID: "null"
+        interfaceSelectors:
+          - eda.nokia.com/vnet=fg-inside
+  bridgeInterfaces: []
+  irbInterfaces:
+    - name: fg-inside-gw
+      spec:
+        description: client3 gateway
+        bridgeDomain: fg-inside
+        router: fg-inside-vrf
+        ipMTU: 1500
+        indexAllocation:
+          indexPool: irb-subif-pool
+          mode: GlobalPool
+        ipAddresses:
+          - node: leaf1
+            ipv4Address:
+              ipPrefix: 10.21.1.1/24
+              primary: true
+              anycast: false
+  routedInterfaces:
+    - name: fg-inside-transit
+      spec:
+        description: FortiGate 1 port2 inside
+        interface: leaf1-ethernet-1-5
+        router: fg-inside-vrf
+        vlanID: "null"
+        ipMTU: 1500
+        ipv4Addresses:
+          - ipPrefix: 10.21.11.1/30
+            primary: true
+  protocols:
+    bgp:
+      bgpGroups:
+        - name: fg-inside-ebgp
+          spec:
+            description: FortiGate 1 inside eBGP
+            localAS:
+              autonomousSystem: 65021
+            peerAS:
+              autonomousSystem: 65201
+            exportPolicies:
+              - fw-zone-export
+            ipv4Unicast:
+              enabled: true
+      bgpPeers:
+        - name: fg-inside-fortigate
+          spec:
+            description: FortiGate 1 port2 inside
+            group: fg-inside-ebgp
+            interface: fg-inside-transit
+            interfaceKind: RoutedInterface
+            node: leaf1
+            peerIP: 10.21.11.2
+            localAS:
+              autonomousSystem: 65021
+            peerAS:
+              autonomousSystem: 65201
+            ipv4Unicast:
+              enabled: true
+---
+apiVersion: services.eda.nokia.com/v2
+kind: VirtualNetwork
+metadata:
+  name: fg-outside
+  namespace: clab-pan-d3l
+spec:
+  routers:
+    - name: fg-outside-vrf
+      spec:
+        description: FortiGate 1 outside zone VRF.
+        type: Simple
+        routerID: 10.21.255.2
+        nodeSelectors:
+          - firewall-zone=outside,fabric=pan-d3l
+        bgp:
+          enabled: true
+          autonomousSystem: 65022
+          ebgpPreference: 170
+          ibgpPreference: 170
+          ipv4Unicast:
+            enabled: true
+          minWaitToAdvertiseSeconds: 0
+          rapidWithdrawl: true
+          waitForFIBInstall: false
+  bridgeDomains:
+    - name: fg-outside
+      spec:
+        type: EVPNVXLAN
+        eviPool: evi-pool
+        macLimit: 2000
+        macLearning:
+          enabled: true
+          agingTimeSeconds: 300
+        encapOptions:
+          vxlan:
+            tunnelIndexPool: tunnel-index-pool
+            vniPool: vni-pool
+  vlans:
+    - name: fg-outside
+      spec:
+        bridgeDomain: fg-outside
+        vlanID: "null"
+        interfaceSelectors:
+          - eda.nokia.com/vnet=fg-outside
+  bridgeInterfaces: []
+  irbInterfaces:
+    - name: fg-outside-gw
+      spec:
+        description: client4 gateway
+        bridgeDomain: fg-outside
+        router: fg-outside-vrf
+        ipMTU: 1500
+        indexAllocation:
+          indexPool: irb-subif-pool
+          mode: GlobalPool
+        ipAddresses:
+          - node: leaf2
+            ipv4Address:
+              ipPrefix: 10.21.2.1/24
+              primary: true
+              anycast: false
+  routedInterfaces:
+    - name: fg-outside-transit
+      spec:
+        description: FortiGate 1 port3 outside
+        interface: leaf2-ethernet-1-5
+        router: fg-outside-vrf
+        vlanID: "null"
+        ipMTU: 1500
+        ipv4Addresses:
+          - ipPrefix: 10.21.12.1/30
+            primary: true
+  protocols:
+    bgp:
+      bgpGroups:
+        - name: fg-outside-ebgp
+          spec:
+            description: FortiGate 1 outside eBGP
+            localAS:
+              autonomousSystem: 65022
+            peerAS:
+              autonomousSystem: 65201
+            exportPolicies:
+              - fw-zone-export
+            ipv4Unicast:
+              enabled: true
+      bgpPeers:
+        - name: fg-outside-fortigate
+          spec:
+            description: FortiGate 1 port3 outside
+            group: fg-outside-ebgp
+            interface: fg-outside-transit
+            interfaceKind: RoutedInterface
+            node: leaf2
+            peerIP: 10.21.12.2
+            localAS:
+              autonomousSystem: 65022
+            peerAS:
+              autonomousSystem: 65201
+            ipv4Unicast:
+              enabled: true
+---
+apiVersion: services.eda.nokia.com/v2
+kind: VirtualNetwork
+metadata:
+  name: fg2-local
+  namespace: clab-pan-d3l
+spec:
+  bridgeDomains:
+    - name: fg2-local
+      spec:
+        type: EVPNVXLAN
+        eviPool: evi-pool
+        macLimit: 2000
+        macLearning:
+          enabled: true
+          agingTimeSeconds: 300
+        encapOptions:
+          vxlan:
+            tunnelIndexPool: tunnel-index-pool
+            vniPool: vni-pool
+  bridgeInterfaces: []
+  irbInterfaces: []
+  routedInterfaces: []
+  routers: []
+  vlans:
+    - name: fg2-local
+      spec:
+        bridgeDomain: fg2-local
+        vlanID: "null"
+        interfaceSelectors:
+          - eda.nokia.com/vnet=fg2-local
+---
+apiVersion: services.eda.nokia.com/v2
+kind: VirtualNetwork
+metadata:
+  name: fg2-remote
+  namespace: clab-pan-d3l
+spec:
+  bridgeDomains:
+    - name: fg2-remote
+      spec:
+        type: EVPNVXLAN
+        eviPool: evi-pool
+        macLimit: 2000
+        macLearning:
+          enabled: true
+          agingTimeSeconds: 300
+        encapOptions:
+          vxlan:
+            tunnelIndexPool: tunnel-index-pool
+            vniPool: vni-pool
+  bridgeInterfaces: []
+  irbInterfaces: []
+  routedInterfaces: []
+  routers: []
+  vlans:
+    - name: fg2-remote
+      spec:
+        bridgeDomain: fg2-remote
+        vlanID: "null"
+        interfaceSelectors:
+          - eda.nokia.com/vnet=fg2-remote

@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "title": "Firewall Inventory",
+  "properties": {
+    "apiVersion": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "spec": {
+      "type": "object",
+      "title": "Specification",
+      "description": "Written by the firewall collector, one row per firewall port or tenant. The Firewall Interface name and tenant fields autocomplete from these rows.",
+      "required": [
+        "firewall",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "firewall": {
+          "type": "string",
+          "title": "Firewall"
+        },
+        "type": {
+          "type": "string",
+          "title": "Type",
+          "enum": [
+            "port",
+            "tenant"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "title": "Value"
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "title": "Status",
+      "readOnly": true,
+      "properties": {
+        "message": {
+          "type": "string",
+          "title": "Message"
+        }
+      }
+    }
+  },
+  "x-eda-nokia-com": {
+    "ui-default-columns": [
+      ".spec.firewall",
+      ".spec.type",
+      ".spec.value"
+    ]
+  }
+}

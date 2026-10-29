@@ -1,0 +1,14 @@
+apiVersion: firewall.eda.labs/v1alpha1
+kind: Firewall
+metadata:
+  name: fortigate
+  namespace: clab-pan-d3l
+spec:
+  vendor: fortinet
+  endpointType: external-endpoint
+  description: FortiGate VM on 100.124.186.50. License stays on the pinned UUID.
+  fabric: pan-d3l
+  management:
+    url: https://100.124.186.50:8443
+    secretRef: fortigate-admin
+    insecureSkipVerify: true

@@ -1,0 +1,138 @@
+apiVersion: services.eda.nokia.com/v2
+kind: Router
+metadata:
+  name: palo-alto
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: palo-alto
+spec:
+  description: Palo Alto eBGP between the virtual network and the tenant.
+  type: Simple
+  nodeSelectors:
+  - role=leaf,fabric=pan-d3l
+  bgp:
+    enabled: true
+    autonomousSystem: 65001
+    ipv4Unicast:
+      enabled: true
+  routerID: 10.31.255.1
+---
+apiVersion: protocols.eda.nokia.com/v2
+kind: BGPGroup
+metadata:
+  name: palo-alto-ebgp
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: palo-alto
+spec:
+  description: palo-alto ebgp
+  localAS:
+    autonomousSystem: 65001
+  peerAS:
+    autonomousSystem: 65100
+  ipv4Unicast:
+    enabled: true
+---
+apiVersion: services.eda.nokia.com/v2
+kind: Router
+metadata:
+  name: fortigate
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: fortigate
+spec:
+  description: FortiGate edge eBGP to the leaf.
+  type: Simple
+  nodeSelectors:
+  - role=leaf,fabric=pan-d3l
+  bgp:
+    enabled: true
+    autonomousSystem: 65001
+    ipv4Unicast:
+      enabled: true
+  routerID: 10.21.255.1
+---
+apiVersion: services.eda.nokia.com/v2
+kind: IRBInterface
+metadata:
+  name: pan-inside-gw
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: palo-alto
+spec:
+  description: palo-alto ethernet1/1
+  bridgeDomain: pan-inside
+  router: palo-alto
+  ipAddresses:
+  - node: leaf1
+    ipv4Address:
+      ipPrefix: 10.31.1.254/24
+      primary: true
+      anycast: false
+---
+apiVersion: protocols.eda.nokia.com/v2
+kind: BGPPeer
+metadata:
+  name: palo-alto-pan-inside
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: palo-alto
+spec:
+  description: palo-alto ebgp pan-inside
+  group: palo-alto-ebgp
+  interface: pan-inside-gw
+  interfaceKind: IRBInterface
+  node: leaf1
+  peerIP: 10.31.1.1
+  localAS:
+    autonomousSystem: 65001
+  peerAS:
+    autonomousSystem: 65100
+  ipv4Unicast:
+    enabled: true
+---
+apiVersion: services.eda.nokia.com/v2
+kind: IRBInterface
+metadata:
+  name: pan-outside-gw
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: palo-alto
+spec:
+  description: palo-alto ethernet1/2
+  bridgeDomain: pan-outside
+  router: palo-alto
+  ipAddresses:
+  - node: leaf2
+    ipv4Address:
+      ipPrefix: 10.31.2.254/24
+      primary: true
+      anycast: false
+---
+apiVersion: protocols.eda.nokia.com/v2
+kind: BGPPeer
+metadata:
+  name: palo-alto-pan-outside
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: palo-alto
+spec:
+  description: palo-alto ebgp pan-outside
+  group: palo-alto-ebgp
+  interface: pan-outside-gw
+  interfaceKind: IRBInterface
+  node: leaf2
+  peerIP: 10.31.2.1
+  localAS:
+    autonomousSystem: 65001
+  peerAS:
+    autonomousSystem: 65100
+  ipv4Unicast:
+    enabled: true

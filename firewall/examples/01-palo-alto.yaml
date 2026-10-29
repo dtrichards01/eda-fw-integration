@@ -1,0 +1,14 @@
+apiVersion: firewall.eda.labs/v1alpha1
+kind: Firewall
+metadata:
+  name: palo-alto
+  namespace: clab-pan-d3l
+spec:
+  vendor: paloalto
+  endpointType: external-endpoint
+  description: Palo Alto PA-VM on 100.124.186.51. Not a TopoNode.
+  fabric: pan-d3l
+  management:
+    url: https://100.124.186.51:8444
+    secretRef: palo-alto-admin
+    insecureSkipVerify: true

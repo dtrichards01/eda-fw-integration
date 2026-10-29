@@ -1,0 +1,98 @@
+apiVersion: protocols.eda.nokia.com/v2
+kind: BGPGroup
+metadata:
+  name: fortigate-ebgp
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: fortigate
+spec:
+  description: fortigate ebgp clients-use-firewall
+  localAS:
+    autonomousSystem: 65001
+  peerAS:
+    autonomousSystem: 65201
+  ipv4Unicast:
+    enabled: true
+---
+apiVersion: services.eda.nokia.com/v2
+kind: IRBInterface
+metadata:
+  name: fg-inside-gw
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: fortigate
+spec:
+  description: fortigate port2
+  bridgeDomain: fg-inside
+  router: fortigate
+  ipAddresses:
+    - node: leaf1
+      ipv4Address:
+        ipPrefix: 10.21.0.254/24
+        primary: true
+        anycast: false
+---
+apiVersion: protocols.eda.nokia.com/v2
+kind: BGPPeer
+metadata:
+  name: fortigate-fg-inside
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: fortigate
+spec:
+  description: fortigate ebgp fg-inside
+  group: fortigate-ebgp
+  interface: fg-inside-gw
+  interfaceKind: IRBInterface
+  node: leaf1
+  peerIP: 10.21.0.1
+  localAS:
+    autonomousSystem: 65001
+  peerAS:
+    autonomousSystem: 65201
+  ipv4Unicast:
+    enabled: true
+---
+apiVersion: services.eda.nokia.com/v2
+kind: IRBInterface
+metadata:
+  name: fg-outside-gw
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: fortigate
+spec:
+  description: fortigate port3
+  bridgeDomain: fg-outside
+  router: fortigate
+  ipAddresses:
+    - node: leaf2
+      ipv4Address:
+        ipPrefix: 10.22.0.254/24
+        primary: true
+        anycast: false
+---
+apiVersion: protocols.eda.nokia.com/v2
+kind: BGPPeer
+metadata:
+  name: fortigate-fg-outside
+  namespace: clab-pan-d3l
+  labels:
+    app.kubernetes.io/managed-by: firewall.eda.labs
+    firewall.eda.labs/firewall: fortigate
+spec:
+  description: fortigate ebgp fg-outside
+  group: fortigate-ebgp
+  interface: fg-outside-gw
+  interfaceKind: IRBInterface
+  node: leaf2
+  peerIP: 10.22.0.1
+  localAS:
+    autonomousSystem: 65001
+  peerAS:
+    autonomousSystem: 65201
+  ipv4Unicast:
+    enabled: true

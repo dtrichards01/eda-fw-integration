@@ -1,0 +1,18 @@
+# FortiGate client lab. The firewall itself is a host KVM VM, not a containerlab node.
+# client-fg eth1 joins br-fg-data. That bridge is VXLAN VNI 10021 to the FortiGate VM on 100.124.186.50.
+# Management 172.31.251.0/24. Separate from clab-3-site-bl-spine, the DCI SRL lab, and pan-d3l.
+name: fw-image-check
+
+mgmt:
+  network: fw-image-check
+  ipv4-subnet: 172.31.251.0/24
+
+topology:
+  nodes:
+    client-fg:
+      kind: linux
+      image: ghcr.io/hellt/network-multitool:latest
+      mgmt-ipv4: 172.31.251.22
+      exec:
+        - bash -c "ip link set eth1 up && ip addr add 10.21.0.2/24 dev eth1"
+  links: []

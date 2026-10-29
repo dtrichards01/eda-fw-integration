@@ -1,0 +1,82 @@
+apiVersion: firewall.eda.labs/v1alpha1
+kind: Firewall
+metadata:
+  name: fortigate
+  namespace: clab-pan-d3l
+spec:
+  vendor: fortinet
+  endpointType: external-endpoint
+  description: FortiGate VM on 100.124.186.50. License stays on the pinned UUID.
+  fabric: pan-d3l
+  management:
+    url: https://100.124.186.50:8443
+    secretRef: fortigate-admin
+    insecureSkipVerify: true
+---
+apiVersion: firewall.eda.labs/v1alpha1
+kind: Firewall
+metadata:
+  name: fortigate-2
+  namespace: clab-pan-d3l
+spec:
+  vendor: fortinet
+  endpointType: external-endpoint
+  description: Second FortiGate VM on 100.124.186.50. License stays on the pinned UUID.
+  fabric: pan-d3l
+  management:
+    url: https://100.124.186.50:8445
+    secretRef: fortigate-admin
+    insecureSkipVerify: true
+---
+# Palo Alto and FortiGate 1 interfaces are in pan-d3l-fw-classic.yaml.
+apiVersion: firewall.eda.labs/v1alpha1
+kind: FirewallInterface
+metadata:
+  name: fortigate-2-local
+  namespace: clab-pan-d3l
+spec:
+  firewall: fortigate-2
+  name: port2
+  tenant: root
+  side: inside
+  address: 10.23.0.1/24
+  zone: local
+  allowPing: true
+  advanced:
+    underlay: evpn-vxlan
+    vni: 208
+  attachment:
+    node: spine1
+    interface: ethernet-1-3
+    virtualNetwork: fg2-local
+    encapType: Null
+  bgp:
+    mode: ebgp
+    localAS: 102
+    peerAS: 65202
+---
+apiVersion: firewall.eda.labs/v1alpha1
+kind: FirewallInterface
+metadata:
+  name: fortigate-2-remote
+  namespace: clab-pan-d3l
+spec:
+  firewall: fortigate-2
+  name: port3
+  tenant: root
+  side: outside
+  address: 10.24.0.1/24
+  zone: remote
+  allowPing: true
+  advanced:
+    underlay: evpn-vxlan
+    vni: 207
+  attachment:
+    node: spine2
+    interface: ethernet-1-3
+    virtualNetwork: fg2-remote
+    encapType: Null
+  bgp:
+    mode: ebgp
+    localAS: 102
+    peerAS: 65202

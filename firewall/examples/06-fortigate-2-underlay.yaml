@@ -1,0 +1,64 @@
+# FortiGate 2 underlay. port2 to spine1 is the VXLAN source and carries both
+# services. port3 to spine2 is a second underlay session. Service subnets
+# are separate from the underlay subnets. advanced.vtepAddress (a loopback
+# /32) is left out: the FortiGate 2 evaluation license refuses the loopback.
+apiVersion: firewall.eda.labs/v1alpha1
+kind: FirewallInterface
+metadata:
+  name: fortigate-2-local
+  namespace: clab-pan-d3l
+spec:
+  firewall: fortigate-2
+  name: port2
+  tenant: root
+  side: inside
+  address: 10.23.0.1/24
+  allowPing: true
+  configureFirewall: true
+  advanced:
+    underlay: evpn-vxlan
+    node: spine1
+    interface: ethernet-1-3
+    encapType: Null
+    bgp:
+      localAS: 102
+      peerAS: 65202
+      families:
+        - ipv4-unicast
+        - evpn
+    services:
+      - tenant: root
+        virtualNetwork: fg2-local
+        vni: 200
+        address: 10.200.0.1/24
+        allowPing: true
+      - tenant: root
+        virtualNetwork: fg2-remote
+        vni: 201
+        address: 10.201.0.1/24
+        allowPing: true
+---
+apiVersion: firewall.eda.labs/v1alpha1
+kind: FirewallInterface
+metadata:
+  name: fortigate-2-remote
+  namespace: clab-pan-d3l
+spec:
+  firewall: fortigate-2
+  name: port3
+  tenant: root
+  side: outside
+  address: 10.24.0.1/24
+  allowPing: true
+  configureFirewall: true
+  advanced:
+    underlay: evpn-vxlan
+    node: spine2
+    interface: ethernet-1-3
+    encapType: Null
+    bgp:
+      localAS: 102
+      peerAS: 65202
+      families:
+        - ipv4-unicast
+        - evpn

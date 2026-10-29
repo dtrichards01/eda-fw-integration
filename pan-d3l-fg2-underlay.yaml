@@ -1,0 +1,137 @@
+apiVersion: routingpolicies.eda.nokia.com/v1
+kind: Policy
+metadata:
+  name: fg2-export-evpn
+  namespace: clab-pan-d3l
+spec:
+  defaultAction:
+    policyResult: Reject
+  statements:
+    - name: "10"
+      match:
+        families:
+          - EVPN
+      action:
+        policyResult: Accept
+---
+apiVersion: routingpolicies.eda.nokia.com/v1
+kind: Policy
+metadata:
+  name: fg2-import-evpn
+  namespace: clab-pan-d3l
+spec:
+  defaultAction:
+    policyResult: Reject
+  statements:
+    - name: "10"
+      match:
+        families:
+          - EVPN
+      action:
+        policyResult: Accept
+---
+apiVersion: routing.eda.nokia.com/v1
+kind: DefaultRouter
+metadata:
+  name: spine1
+  namespace: clab-pan-d3l
+spec:
+  description: "fabric: pan-d3l role: spine"
+  node: spine1
+  routerID: 11.0.0.4
+---
+apiVersion: routing.eda.nokia.com/v1
+kind: DefaultRouter
+metadata:
+  name: spine2
+  namespace: clab-pan-d3l
+spec:
+  description: "fabric: pan-d3l role: spine"
+  node: spine2
+  routerID: 11.0.0.3
+---
+apiVersion: routing.eda.nokia.com/v1
+kind: DefaultInterface
+metadata:
+  name: spine1-fortigate-2
+  namespace: clab-pan-d3l
+spec:
+  description: fortigate-2 port2 underlay
+  defaultRouter: spine1
+  interface: spine1-ethernet-1-3
+  subinterfaceIndex: 0
+  ipv4Addresses:
+    - ipPrefix: 10.23.0.254/24
+      primary: true
+---
+apiVersion: routing.eda.nokia.com/v1
+kind: DefaultInterface
+metadata:
+  name: spine2-fortigate-2
+  namespace: clab-pan-d3l
+spec:
+  description: fortigate-2 port3 underlay
+  defaultRouter: spine2
+  interface: spine2-ethernet-1-3
+  subinterfaceIndex: 0
+  ipv4Addresses:
+    - ipPrefix: 10.24.0.254/24
+      primary: true
+---
+apiVersion: protocols.eda.nokia.com/v2
+kind: DefaultBGPGroup
+metadata:
+  name: fortigate-2-underlay
+  namespace: clab-pan-d3l
+spec:
+  description: eBGP underlay from the spines to FortiGate-2
+  localAS:
+    autonomousSystem: 102
+  peerAS:
+    autonomousSystem: 65202
+  l2VPNEVPN:
+    enabled: true
+---
+apiVersion: protocols.eda.nokia.com/v2
+kind: DefaultBGPPeer
+metadata:
+  name: spine1-fortigate-2
+  namespace: clab-pan-d3l
+spec:
+  description: spine1 eBGP to fortigate-2 port2
+  group: fortigate-2-underlay
+  interface: spine1-fortigate-2
+  interfaceKind: DefaultInterface
+  peerIP: 10.23.0.1
+  localAS:
+    autonomousSystem: 102
+  peerAS:
+    autonomousSystem: 65202
+  l2VPNEVPN:
+    enabled: true
+  importPolicies:
+    - fg2-import-evpn
+  exportPolicies:
+    - fg2-export-evpn
+---
+apiVersion: protocols.eda.nokia.com/v2
+kind: DefaultBGPPeer
+metadata:
+  name: spine2-fortigate-2
+  namespace: clab-pan-d3l
+spec:
+  description: spine2 eBGP to fortigate-2 port3
+  group: fortigate-2-underlay
+  interface: spine2-fortigate-2
+  interfaceKind: DefaultInterface
+  peerIP: 10.24.0.1
+  localAS:
+    autonomousSystem: 102
+  peerAS:
+    autonomousSystem: 65202
+  l2VPNEVPN:
+    enabled: true
+  importPolicies:
+    - fg2-import-evpn
+  exportPolicies:
+    - fg2-export-evpn

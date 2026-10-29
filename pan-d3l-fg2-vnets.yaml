@@ -1,0 +1,62 @@
+# FortiGate 2 client networks. Layer 2 only: the FortiGate is the gateway.
+apiVersion: services.eda.nokia.com/v2
+kind: VirtualNetwork
+metadata:
+  name: fg2-local
+  namespace: clab-pan-d3l
+spec:
+  bridgeDomains:
+    - name: fg2-local
+      spec:
+        type: EVPNVXLAN
+        eviPool: evi-pool
+        macLimit: 2000
+        macLearning:
+          enabled: true
+          agingTimeSeconds: 300
+        encapOptions:
+          vxlan:
+            tunnelIndexPool: tunnel-index-pool
+            vniPool: vni-pool
+  bridgeInterfaces: []
+  irbInterfaces: []
+  routedInterfaces: []
+  routers: []
+  vlans:
+    - name: fg2-local
+      spec:
+        bridgeDomain: fg2-local
+        vlanID: "null"
+        interfaceSelectors:
+          - eda.nokia.com/vnet=fg2-local
+---
+apiVersion: services.eda.nokia.com/v2
+kind: VirtualNetwork
+metadata:
+  name: fg2-remote
+  namespace: clab-pan-d3l
+spec:
+  bridgeDomains:
+    - name: fg2-remote
+      spec:
+        type: EVPNVXLAN
+        eviPool: evi-pool
+        macLimit: 2000
+        macLearning:
+          enabled: true
+          agingTimeSeconds: 300
+        encapOptions:
+          vxlan:
+            tunnelIndexPool: tunnel-index-pool
+            vniPool: vni-pool
+  bridgeInterfaces: []
+  irbInterfaces: []
+  routedInterfaces: []
+  routers: []
+  vlans:
+    - name: fg2-remote
+      spec:
+        bridgeDomain: fg2-remote
+        vlanID: "null"
+        interfaceSelectors:
+          - eda.nokia.com/vnet=fg2-remote

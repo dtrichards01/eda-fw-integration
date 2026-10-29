@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Firewall",
+    "type": "string",
+    "jsonPath": ".spec.firewall"
+  },
+  {
+    "name": "Interface",
+    "type": "string",
+    "jsonPath": ".spec.name"
+  },
+  {
+    "name": "Side",
+    "type": "string",
+    "jsonPath": ".spec.side"
+  },
+  {
+    "name": "Address",
+    "type": "string",
+    "jsonPath": ".spec.address"
+  },
+  {
+    "name": "VNET",
+    "type": "string",
+    "jsonPath": ".spec.attachment.virtualNetwork"
+  },
+  {
+    "name": "State",
+    "type": "string",
+    "jsonPath": ".status.operationalState"
+  }
+]

@@ -1,0 +1,383 @@
+{
+  "type": "object",
+  "title": "Firewall",
+  "properties": {
+    "apiVersion": {
+      "description": "APIVersion defines the versioned schema of this representation of an object.\nServers should convert recognized schemas to the latest internal value, and\nmay reject unrecognized values.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+      "type": "string"
+    },
+    "kind": {
+      "description": "Kind is a string value representing the REST resource this object represents.\nServers may infer this from the endpoint the client submits requests to.\nCannot be updated.\nIn CamelCase.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+      "type": "string"
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "spec": {
+      "description": "FirewallSpec is an external firewall endpoint. It is not a TopoNode.\nThe fabric attaches to it through FirewallInterface resources. Addresses,\ntenants, and BGP are set on each Firewall Interface.",
+      "type": "object",
+      "title": "Specification",
+      "required": [
+        "management",
+        "vendor"
+      ],
+      "properties": {
+        "description": {
+          "type": "string",
+          "title": "Description"
+        },
+        "endpointType": {
+          "description": "Always external-endpoint. Firewalls are not fabric nodes.",
+          "type": "string",
+          "title": "Endpoint Type",
+          "default": "external-endpoint",
+          "enum": [
+            "external-endpoint"
+          ]
+        },
+        "fabric": {
+          "description": "Fabric in this namespace. The list shows every fabric in the namespace.",
+          "type": "string",
+          "title": "Fabric",
+          "x-eda-nokia-com": {
+            "ui-auto-completes": [
+              {
+                "condition": "true",
+                "type": "gvr",
+                "group": "fabrics.eda.nokia.com",
+                "version": "v1",
+                "resource": "fabrics"
+              }
+            ]
+          }
+        },
+        "management": {
+          "description": "ManagementSpec is how the collector reaches the firewall API.\nThe password lives in a Secret named by secretRef, keys username and password.",
+          "type": "object",
+          "title": "Management",
+          "required": [
+            "url"
+          ],
+          "properties": {
+            "insecureSkipVerify": {
+              "description": "Lab firewalls present a private certificate.",
+              "type": "boolean",
+              "title": "Skip TLS Verify"
+            },
+            "secretRef": {
+              "type": "string",
+              "title": "Credential Secret"
+            },
+            "url": {
+              "description": "HTTPS URL of the firewall UI or API, including port.",
+              "type": "string",
+              "title": "URL"
+            }
+          }
+        },
+        "vendor": {
+          "type": "string",
+          "title": "Vendor",
+          "enum": [
+            "paloalto",
+            "fortinet"
+          ]
+        }
+      },
+      "x-eda-nokia-com": {
+        "ui-order-priority": 30
+      }
+    },
+    "status": {
+      "description": "FirewallStatus is health and the networking rollup for one external endpoint.",
+      "type": "object",
+      "title": "Status",
+      "properties": {
+        "bgp": {
+          "description": "BGP sessions read from the firewall on the last poll.",
+          "type": "array",
+          "title": "BGP",
+          "items": {
+            "description": "BGPSessionStatus is one BGP session reported by the firewall API.",
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "title": "Mode"
+              },
+              "neighbor": {
+                "type": "string",
+                "title": "Neighbor"
+              },
+              "state": {
+                "type": "string",
+                "title": "State"
+              }
+            }
+          }
+        },
+        "collection": {
+          "description": "poll. These firewalls do not stream gNMI. Each poll writes this status,\nand that write is the change EDA shows.",
+          "type": "string",
+          "title": "Collection"
+        },
+        "endpointType": {
+          "type": "string",
+          "title": "Endpoint Type"
+        },
+        "events": {
+          "description": "Recent vendor events from the last poll.",
+          "type": "array",
+          "title": "Events",
+          "items": {
+            "description": "EventStatus is one vendor event from the last poll.",
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "title": "Message"
+              },
+              "severity": {
+                "type": "string",
+                "title": "Severity"
+              },
+              "time": {
+                "type": "string",
+                "title": "Time"
+              }
+            }
+          }
+        },
+        "health": {
+          "type": "integer",
+          "title": "Health",
+          "x-eda-nokia-com": {
+            "ui-render": [
+              {
+                "condition": "field===100",
+                "color": "kpi_success",
+                "icon": "ArrowUpCircle",
+                "text": "100"
+              },
+              {
+                "condition": "field===80",
+                "color": "kpi_major",
+                "icon": "AlarmCircle",
+                "text": "80 \u00b7 interface degraded"
+              },
+              {
+                "condition": "field===70",
+                "color": "kpi_major",
+                "icon": "AlarmCircle",
+                "text": "70 \u00b7 interface down"
+              },
+              {
+                "condition": "field===50",
+                "color": "kpi_major",
+                "icon": "AlarmCircle",
+                "text": "50 \u00b7 no API credentials"
+              },
+              {
+                "condition": "field===40",
+                "color": "kpi_major",
+                "icon": "AlarmCircle",
+                "text": "40 \u00b7 API login failed"
+              },
+              {
+                "condition": "field===0",
+                "color": "kpi_critical",
+                "icon": "ArrowDownCircle",
+                "text": "0 \u00b7 unreachable or unknown"
+              }
+            ]
+          }
+        },
+        "healthReason": {
+          "description": "Why health is below 100: each interface that is not up and its cause,\nor the API error. Empty when health is 100.",
+          "type": "string",
+          "title": "Health Reason"
+        },
+        "interfaceCount": {
+          "type": "integer",
+          "title": "Interfaces"
+        },
+        "lastChecked": {
+          "type": "string",
+          "title": "Last Checked"
+        },
+        "license": {
+          "description": "licensed, not-required, unknown, or the vendor license state.",
+          "type": "string",
+          "title": "License"
+        },
+        "message": {
+          "type": "string",
+          "title": "Message"
+        },
+        "model": {
+          "type": "string",
+          "title": "Model"
+        },
+        "networking": {
+          "type": "array",
+          "title": "Networking",
+          "items": {
+            "description": "NetworkingStatus is one firewall NIC as seen from this endpoint.",
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "attachment": {
+                "type": "string"
+              },
+              "interface": {
+                "type": "string",
+                "x-eda-nokia-com": {
+                  "ui-auto-completes": [
+                    {
+                      "condition": "isSet(\"self.node\")",
+                      "type": "query",
+                      "table": ".namespace.node.srl.interface",
+                      "field": "name",
+                      "where-expression": "'.namespace.node.name = \"'+self.node+'\"'"
+                    }
+                  ]
+                }
+              },
+              "name": {
+                "type": "string"
+              },
+              "node": {
+                "type": "string"
+              },
+              "observedAddress": {
+                "type": "string"
+              },
+              "operationalState": {
+                "description": "Same icon as the firewall list. Includes BGP when the NIC specifies it.",
+                "type": "string",
+                "title": "Operational State",
+                "x-eda-nokia-com": {
+                  "ui-render": [
+                    {
+                      "condition": "field===\"Up\"",
+                      "color": "kpi_success",
+                      "icon": "ArrowUpCircle",
+                      "text": "Up"
+                    },
+                    {
+                      "condition": "field===\"Degraded\"",
+                      "color": "kpi_major",
+                      "icon": "AlarmCircle",
+                      "text": "Degraded"
+                    },
+                    {
+                      "condition": "field===\"Down\"",
+                      "color": "kpi_critical",
+                      "icon": "ArrowDownCircle",
+                      "text": "Down"
+                    },
+                    {
+                      "condition": "field===\"Unknown\"",
+                      "color": "kpi_warning",
+                      "icon": "RemoveCircle",
+                      "text": "Unknown"
+                    }
+                  ]
+                }
+              },
+              "side": {
+                "type": "string"
+              },
+              "virtualNetwork": {
+                "type": "string"
+              },
+              "zone": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "operationalState": {
+          "description": "Up when every NIC is up. A NIC with BGP is Up only when that session is established.",
+          "type": "string",
+          "title": "Operational State",
+          "x-eda-nokia-com": {
+            "ui-render": [
+              {
+                "condition": "field===\"Up\"",
+                "color": "kpi_success",
+                "icon": "ArrowUpCircle",
+                "text": "Up"
+              },
+              {
+                "condition": "field===\"Degraded\"",
+                "color": "kpi_major",
+                "icon": "AlarmCircle",
+                "text": "Degraded"
+              },
+              {
+                "condition": "field===\"Down\"",
+                "color": "kpi_critical",
+                "icon": "ArrowDownCircle",
+                "text": "Down"
+              },
+              {
+                "condition": "field===\"Unknown\"",
+                "color": "kpi_warning",
+                "icon": "RemoveCircle",
+                "text": "Unknown"
+              }
+            ]
+          }
+        },
+        "reachable": {
+          "type": "boolean",
+          "title": "Reachable"
+        },
+        "serial": {
+          "type": "string",
+          "title": "Serial"
+        },
+        "tenants": {
+          "description": "Virtual systems on Palo Alto or VDOMs on FortiGate, read on the last poll.",
+          "type": "array",
+          "title": "Tenants",
+          "items": {
+            "type": "string"
+          }
+        },
+        "vendor": {
+          "type": "string",
+          "title": "Vendor"
+        },
+        "version": {
+          "type": "string",
+          "title": "Version"
+        }
+      },
+      "readOnly": true,
+      "x-eda-nokia-com": {
+        "ui-order-priority": 20
+      }
+    }
+  },
+  "x-eda-nokia-com": {
+    "ui-default-columns": [
+      ".metadata.name",
+      ".metadata.namespace",
+      ".metadata.labels",
+      ".metadata.annotations",
+      ".deviations.count",
+      ".spec.vendor",
+      ".spec.endpointType",
+      ".status.operationalState",
+      ".status.health",
+      ".spec.management.url"
+    ]
+  }
+}

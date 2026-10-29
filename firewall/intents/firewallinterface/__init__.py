@@ -1,0 +1,1 @@
+"""Firewall interface config intent."""

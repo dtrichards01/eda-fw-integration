@@ -1,0 +1,553 @@
+{
+  "type": "object",
+  "title": "Firewall Interface",
+  "properties": {
+    "apiVersion": {
+      "description": "APIVersion defines the versioned schema of this representation of an object.\nServers should convert recognized schemas to the latest internal value, and\nmay reject unrecognized values.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+      "type": "string"
+    },
+    "kind": {
+      "description": "Kind is a string value representing the REST resource this object represents.\nServers may infer this from the endpoint the client submits requests to.\nCannot be updated.\nIn CamelCase.\nMore info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+      "type": "string"
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "spec": {
+      "description": "FirewallInterfaceSpec is one NIC on an external firewall.\nClassic: Attachment is the leaf edge port in a virtual network you build\nfirst, and BGP is the eBGP neighbor on that network. Advanced Networking:\nthe NIC is a FortiGate underlay port to a spine, and the app builds the\nspine default interface, default BGP group and peer, and policy. Set\nAttachment and BGP, or Advanced Networking, not both.",
+      "type": "object",
+      "title": "Specification",
+      "required": [
+        "address",
+        "firewall",
+        "name",
+        "side"
+      ],
+      "properties": {
+        "address": {
+          "description": "IPv4 address and prefix, for example 10.31.1.1/24. The fabric gateway\nis .254 in this subnet, or .253 when the firewall is .254.",
+          "type": "string",
+          "title": "Address"
+        },
+        "advanced": {
+          "description": "FortiGate underlay to a spine. The app creates the spine default\ninterface, EVPN policy, default BGP group, and default BGP peer, and\npushes the VXLAN services to the FortiGate. No virtual network is\nneeded for the underlay. Hidden while Attachment or BGP is set.",
+          "type": "object",
+          "title": "Advanced Networking",
+          "required": [
+            "bgp",
+            "interface",
+            "node"
+          ],
+          "properties": {
+            "bgp": {
+              "description": "eBGP between the spine and the FortiGate.",
+              "type": "object",
+              "title": "BGP",
+              "required": [
+                "localAS",
+                "peerAS"
+              ],
+              "properties": {
+                "families": {
+                  "description": "ipv4-unicast carries the VTEP address. evpn carries the services.",
+                  "type": "array",
+                  "title": "Address Families",
+                  "default": [
+                    "ipv4-unicast",
+                    "evpn"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "localAS": {
+                  "description": "Spine AS. The FortiGate writes this as the remote AS.",
+                  "type": "integer",
+                  "format": "int32",
+                  "title": "Fabric AS"
+                },
+                "peerAS": {
+                  "description": "FortiGate AS.",
+                  "type": "integer",
+                  "format": "int32",
+                  "title": "Firewall AS"
+                }
+              }
+            },
+            "encapType": {
+              "description": "Null is untagged. dot1q puts the spine default interface on a VLAN.",
+              "type": "string",
+              "title": "Encapsulation",
+              "default": "Null",
+              "enum": [
+                "Null",
+                "dot1q"
+              ]
+            },
+            "interface": {
+              "description": "Interface on the selected spine. Shown after the node is chosen.",
+              "type": "string",
+              "title": "Interface",
+              "x-eda-nokia-com": {
+                "ui-auto-completes": [
+                  {
+                    "condition": "isSet(\"self.node\")",
+                    "type": "query",
+                    "table": ".namespace.node.srl.interface",
+                    "field": "name",
+                    "where-expression": "'.namespace.node.name = \"'+self.node+'\"'"
+                  }
+                ]
+              }
+            },
+            "node": {
+              "description": "Spine this NIC is cabled to.",
+              "type": "string",
+              "title": "Node",
+              "x-eda-nokia-com": {
+                "ui-auto-completes": [
+                  {
+                    "condition": "true",
+                    "type": "gvr",
+                    "group": "core.eda.nokia.com",
+                    "version": "v1",
+                    "resource": "toponodes"
+                  }
+                ]
+              }
+            },
+            "services": {
+              "description": "Client services carried over this underlay as VXLAN. Each service is\none bridge domain mapped to one FortiGate VXLAN interface.",
+              "type": "array",
+              "title": "Services",
+              "items": {
+                "description": "AdvancedServiceSpec maps one client virtual network to the FortiGate.",
+                "type": "object",
+                "required": [
+                  "address",
+                  "virtualNetwork"
+                ],
+                "properties": {
+                  "address": {
+                    "description": "FortiGate address on this service, for example 10.208.0.1/24.",
+                    "type": "string",
+                    "title": "Address"
+                  },
+                  "allowPing": {
+                    "description": "Allow ping on the service VXLAN interface.",
+                    "type": "boolean",
+                    "title": "Allow Ping"
+                  },
+                  "bridgeDomain": {
+                    "description": "Bridge domain in that virtual network. Empty uses its only bridge domain.",
+                    "type": "string",
+                    "title": "Bridge Domain"
+                  },
+                  "tenant": {
+                    "description": "FortiGate VDOM for this service. Empty uses root. This lab FortiGate\nhas only root, so the service is in the same VDOM as this NIC.",
+                    "type": "string",
+                    "title": "Tenant",
+                    "x-eda-nokia-com": {
+                      "ui-auto-completes": [
+                        {
+                          "condition": "isSet(\"spec.firewall\")",
+                          "type": "query",
+                          "table": ".namespace.resources.cr.firewall_eda_labs.v1alpha1.firewallinventory",
+                          "field": "spec.value",
+                          "where-expression": "'spec.firewall = \"'+spec.firewall+'\" AND spec.type = \"tenant\"'"
+                        }
+                      ]
+                    }
+                  },
+                  "virtualNetwork": {
+                    "description": "Client virtual network. Its bridge domain supplies the VNI, EVI, and\nroute target pushed to the FortiGate.",
+                    "type": "string",
+                    "title": "Virtual Network",
+                    "x-eda-nokia-com": {
+                      "ui-auto-completes": [
+                        {
+                          "condition": "true",
+                          "type": "gvr",
+                          "group": "services.eda.nokia.com",
+                          "version": "v2",
+                          "resource": "virtualnetworks"
+                        }
+                      ]
+                    }
+                  },
+                  "vni": {
+                    "description": "Expected VNI. Empty reads it from the bridge domain. When set, it has\nto match the bridge domain.",
+                    "type": "integer",
+                    "format": "int32",
+                    "title": "VNI"
+                  }
+                }
+              }
+            },
+            "underlay": {
+              "type": "string",
+              "title": "Underlay",
+              "default": "evpn-vxlan",
+              "enum": [
+                "evpn-vxlan"
+              ]
+            },
+            "vlanID": {
+              "description": "Required when encapsulation is dot1q.",
+              "type": "integer",
+              "format": "int32",
+              "title": "VLAN",
+              "maximum": 4094,
+              "minimum": 1
+            },
+            "vtepAddress": {
+              "description": "Loopback /32 the FortiGate sources VXLAN from and advertises in BGP.\nEmpty sources VXLAN from this port, which drops tunnels the fabric\nsends to the FortiGate over another port.",
+              "type": "string",
+              "title": "VTEP Address",
+              "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}/32$"
+            }
+          },
+          "x-eda-nokia-com": {
+            "ui-visible-if": "!isSet(\"spec.attachment\") && !isSet(\"spec.bgp\")",
+            "ui-conditions": [
+              {
+                "condition": "!isSet(\"spec.advanced\") || (!isSet(\"spec.attachment\") && !isSet(\"spec.bgp\"))",
+                "errorMsg": "Advanced Networking creates its own interface and BGP. Clear Attachment and BGP, or clear Advanced Networking."
+              }
+            ]
+          }
+        },
+        "allowPing": {
+          "description": "Allow ping on this NIC. Off unless set. Palo Alto attaches management\nprofile eda-ping. FortiGate adds ping to the interface allowaccess.\nWhen off, ping is removed and the NIC does not answer ping.",
+          "type": "boolean",
+          "title": "Allow Ping"
+        },
+        "attachment": {
+          "description": "Classic interconnect. Create the virtual network first: it owns the\nleaf edge port, router, IRB or routed interface, and fabric BGP peer,\nand this app creates none of them. Hidden while Advanced Networking\nis set.",
+          "type": "object",
+          "title": "Attachment",
+          "required": [
+            "interface",
+            "node",
+            "virtualNetwork"
+          ],
+          "properties": {
+            "encapType": {
+              "description": "Null is untagged. dot1q is a VLAN to the leaf. VXLAN belongs in Advanced Networking.",
+              "type": "string",
+              "title": "Encapsulation",
+              "default": "Null",
+              "enum": [
+                "Null",
+                "dot1q"
+              ]
+            },
+            "interface": {
+              "description": "Interface on the selected node. Shown after the node is chosen.\nA slash from the node, such as ethernet-1/4, is stored as ethernet-1-4.",
+              "type": "string",
+              "title": "Interface",
+              "x-eda-nokia-com": {
+                "ui-auto-completes": [
+                  {
+                    "condition": "isSet(\"self.node\")",
+                    "type": "query",
+                    "table": ".namespace.node.srl.interface",
+                    "field": "name",
+                    "where-expression": "'.namespace.node.name = \"'+self.node+'\"'"
+                  }
+                ]
+              }
+            },
+            "node": {
+              "description": "Node this cable attaches to. The list is the nodes in the namespace.",
+              "type": "string",
+              "title": "Node",
+              "x-eda-nokia-com": {
+                "ui-auto-completes": [
+                  {
+                    "condition": "true",
+                    "type": "gvr",
+                    "group": "core.eda.nokia.com",
+                    "version": "v1",
+                    "resource": "toponodes"
+                  }
+                ]
+              }
+            },
+            "virtualNetwork": {
+              "description": "Existing virtual network in this namespace. The list shows the virtual\nnetworks that already exist. This app does not create one.",
+              "type": "string",
+              "title": "Virtual Network",
+              "x-eda-nokia-com": {
+                "ui-auto-completes": [
+                  {
+                    "condition": "true",
+                    "type": "gvr",
+                    "group": "services.eda.nokia.com",
+                    "version": "v2",
+                    "resource": "virtualnetworks"
+                  }
+                ]
+              }
+            },
+            "vlanID": {
+              "description": "Required when encapsulation is dot1q.",
+              "type": "integer",
+              "format": "int32",
+              "title": "VLAN"
+            }
+          },
+          "x-eda-nokia-com": {
+            "ui-visible-if": "!isSet(\"spec.advanced\")"
+          }
+        },
+        "bgp": {
+          "description": "Classic eBGP neighbor written to the firewall in the selected tenant.\nThe fabric side of the session is the BGP peer in the virtual network,\nwhich has to exist already. Hidden while Advanced Networking is set.",
+          "type": "object",
+          "title": "BGP",
+          "required": [
+            "localAS",
+            "peerAS"
+          ],
+          "properties": {
+            "localAS": {
+              "description": "Fabric AS. The firewall writes this as the peer AS.",
+              "type": "integer",
+              "format": "int32",
+              "title": "Fabric AS"
+            },
+            "mode": {
+              "type": "string",
+              "title": "Mode",
+              "default": "ebgp",
+              "enum": [
+                "ebgp"
+              ]
+            },
+            "peerAS": {
+              "description": "Firewall AS. The firewall writes this as its local AS.",
+              "type": "integer",
+              "format": "int32",
+              "title": "Firewall AS"
+            },
+            "peerIP": {
+              "description": "Fabric address the firewall peers with. Empty is the other host on a\n/30 or /31, and .254 in larger subnets.",
+              "type": "string",
+              "title": "Fabric Peer IP",
+              "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}$"
+            }
+          },
+          "x-eda-nokia-com": {
+            "ui-visible-if": "!isSet(\"spec.advanced\")"
+          }
+        },
+        "configureFirewall": {
+          "description": "On: the collector writes this NIC, its BGP neighbor, and any Advanced\nNetworking services through the firewall API, and removes them when\nthis interface is deleted. Off: observe only. The collector reports\nport and BGP state and writes nothing to the firewall.",
+          "type": "boolean",
+          "title": "Configure Firewall"
+        },
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "default": true
+        },
+        "firewall": {
+          "description": "Firewall in this namespace. Vendor on that Firewall selects the API.",
+          "type": "string",
+          "title": "Firewall",
+          "x-eda-nokia-com": {
+            "ui-auto-completes": [
+              {
+                "condition": "true",
+                "type": "gvr",
+                "group": "firewall.eda.labs",
+                "version": "v1alpha1",
+                "resource": "firewalls"
+              }
+            ]
+          }
+        },
+        "name": {
+          "description": "Device interface name: ethernet1/1 on Palo Alto, port2 on FortiGate.",
+          "type": "string",
+          "title": "Interface",
+          "x-eda-nokia-com": {
+            "ui-auto-completes": [
+              {
+                "condition": "isSet(\"self.firewall\")",
+                "type": "query",
+                "table": ".namespace.resources.cr.firewall_eda_labs.v1alpha1.firewallinventory",
+                "field": "spec.value",
+                "where-expression": "'spec.firewall = \"'+self.firewall+'\" AND spec.type = \"port\"'"
+              }
+            ]
+          }
+        },
+        "side": {
+          "type": "string",
+          "title": "Side",
+          "enum": [
+            "inside",
+            "outside"
+          ]
+        },
+        "tenant": {
+          "description": "Palo Alto virtual system or FortiGate VDOM for this NIC. Empty uses\nvsys1 or root. Status on the Firewall lists the tenants it has.",
+          "type": "string",
+          "title": "Tenant",
+          "x-eda-nokia-com": {
+            "ui-auto-completes": [
+              {
+                "condition": "isSet(\"self.firewall\")",
+                "type": "query",
+                "table": ".namespace.resources.cr.firewall_eda_labs.v1alpha1.firewallinventory",
+                "field": "spec.value",
+                "where-expression": "'spec.firewall = \"'+self.firewall+'\" AND spec.type = \"tenant\"'"
+              }
+            ]
+          }
+        },
+        "vlanID": {
+          "description": "VLAN tag pushed to this firewall NIC. Empty leaves the port untagged.\nPalo Alto creates a subinterface. FortiGate creates a VLAN interface on this port.",
+          "type": "integer",
+          "format": "int32",
+          "title": "VLAN",
+          "maximum": 4094,
+          "minimum": 1
+        },
+        "zone": {
+          "type": "string",
+          "title": "Zone"
+        }
+      },
+      "x-eda-nokia-com": {
+        "ui-order-priority": 30
+      }
+    },
+    "status": {
+      "description": "FirewallInterfaceStatus is the observed NIC and its fabric attachment.",
+      "type": "object",
+      "title": "Status",
+      "properties": {
+        "adminState": {
+          "type": "string",
+          "title": "Admin State"
+        },
+        "attachmentName": {
+          "description": "Leaf Interface resource created for this attachment.",
+          "type": "string",
+          "title": "Attachment"
+        },
+        "message": {
+          "type": "string",
+          "title": "Message"
+        },
+        "observedAddress": {
+          "type": "string",
+          "title": "Observed Address"
+        },
+        "operationalState": {
+          "description": "Up when the port is up. When this interface has BGP, Up also requires that session to be established.",
+          "type": "string",
+          "title": "Operational State",
+          "x-eda-nokia-com": {
+            "ui-render": [
+              {
+                "condition": "field===\"Up\"",
+                "color": "kpi_success",
+                "icon": "ArrowUpCircle",
+                "text": "Up"
+              },
+              {
+                "condition": "field===\"Degraded\"",
+                "color": "kpi_major",
+                "icon": "AlarmCircle",
+                "text": "Degraded"
+              },
+              {
+                "condition": "field===\"Down\"",
+                "color": "kpi_critical",
+                "icon": "ArrowDownCircle",
+                "text": "Down"
+              },
+              {
+                "condition": "field===\"Unknown\"",
+                "color": "kpi_warning",
+                "icon": "RemoveCircle",
+                "text": "Unknown"
+              }
+            ]
+          }
+        },
+        "services": {
+          "description": "Advanced Networking services as resolved from the bridge domain.",
+          "type": "array",
+          "title": "Services",
+          "items": {
+            "description": "ServiceStatus is one Advanced Networking service on the FortiGate.",
+            "type": "object",
+            "properties": {
+              "bridgeDomain": {
+                "type": "string",
+                "title": "Bridge Domain"
+              },
+              "evi": {
+                "type": "integer",
+                "title": "EVI"
+              },
+              "interface": {
+                "description": "FortiGate VXLAN interface for this service.",
+                "type": "string",
+                "title": "Interface"
+              },
+              "message": {
+                "type": "string",
+                "title": "Message"
+              },
+              "routeTarget": {
+                "type": "string",
+                "title": "Route Target"
+              },
+              "virtualNetwork": {
+                "type": "string",
+                "title": "Virtual Network"
+              },
+              "vni": {
+                "type": "integer",
+                "title": "VNI"
+              }
+            }
+          }
+        },
+        "virtualNetwork": {
+          "type": "string",
+          "title": "Virtual Network"
+        },
+        "zone": {
+          "type": "string",
+          "title": "Zone"
+        }
+      },
+      "readOnly": true,
+      "x-eda-nokia-com": {
+        "ui-order-priority": 20
+      }
+    }
+  },
+  "x-eda-nokia-com": {
+    "ui-default-columns": [
+      ".metadata.name",
+      ".metadata.namespace",
+      ".metadata.labels",
+      ".metadata.annotations",
+      ".deviations.count",
+      ".spec.firewall",
+      ".spec.tenant",
+      ".spec.name",
+      ".spec.side",
+      ".spec.address",
+      ".spec.attachment.virtualNetwork",
+      ".status.operationalState"
+    ]
+  }
+}

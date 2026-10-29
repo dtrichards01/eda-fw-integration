@@ -1,0 +1,340 @@
+{
+  "type": "object",
+  "title": "Firewall Report",
+  "properties": {
+    "apiVersion": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "spec": {
+      "type": "object",
+      "title": "Specification",
+      "description": "Written by the firewall collector. The state script copies this onto the Firewall the UI reads.",
+      "required": [
+        "firewall"
+      ],
+      "properties": {
+        "bgp": {
+          "type": "array",
+          "title": "BGP",
+          "items": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string"
+              },
+              "neighbor": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "collection": {
+          "type": "string",
+          "title": "Collection"
+        },
+        "endpointType": {
+          "type": "string",
+          "title": "Endpoint Type"
+        },
+        "events": {
+          "type": "array",
+          "title": "Events",
+          "items": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "severity": {
+                "type": "string"
+              },
+              "time": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "firewall": {
+          "type": "string",
+          "title": "Firewall"
+        },
+        "health": {
+          "type": "integer",
+          "title": "Health"
+        },
+        "healthReason": {
+          "type": "string",
+          "title": "Health Reason"
+        },
+        "interfaceCount": {
+          "type": "integer",
+          "title": "Interfaces"
+        },
+        "interfaces": {
+          "type": "array",
+          "title": "Interfaces",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "attachmentName": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "observedAddress": {
+                "type": "string"
+              },
+              "operationalState": {
+                "type": "string",
+                "x-eda-nokia-com": {
+                  "ui-render": [
+                    {
+                      "condition": "field===\"Up\"",
+                      "color": "kpi_success",
+                      "icon": "ArrowUpCircle",
+                      "text": "Up"
+                    },
+                    {
+                      "condition": "field===\"Degraded\"",
+                      "color": "kpi_major",
+                      "icon": "AlarmCircle",
+                      "text": "Degraded"
+                    },
+                    {
+                      "condition": "field===\"Down\"",
+                      "color": "kpi_critical",
+                      "icon": "ArrowDownCircle",
+                      "text": "Down"
+                    },
+                    {
+                      "condition": "field===\"Unknown\"",
+                      "color": "kpi_warning",
+                      "icon": "RemoveCircle",
+                      "text": "Unknown"
+                    }
+                  ]
+                }
+              },
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "bridgeDomain": {
+                      "type": "string"
+                    },
+                    "evi": {
+                      "type": "integer"
+                    },
+                    "interface": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "routeTarget": {
+                      "type": "string"
+                    },
+                    "virtualNetwork": {
+                      "type": "string"
+                    },
+                    "vni": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "virtualNetwork": {
+                "type": "string"
+              },
+              "zone": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "tenants": {
+          "type": "array",
+          "title": "Tenants",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ports": {
+          "type": "array",
+          "title": "Ports",
+          "items": {
+            "type": "string"
+          }
+        },
+        "lastChecked": {
+          "type": "string",
+          "title": "Last Checked"
+        },
+        "license": {
+          "type": "string",
+          "title": "License"
+        },
+        "message": {
+          "type": "string",
+          "title": "Message"
+        },
+        "model": {
+          "type": "string",
+          "title": "Model"
+        },
+        "networking": {
+          "type": "array",
+          "title": "Networking",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "attachment": {
+                "type": "string"
+              },
+              "interface": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "node": {
+                "type": "string"
+              },
+              "observedAddress": {
+                "type": "string"
+              },
+              "operationalState": {
+                "type": "string",
+                "x-eda-nokia-com": {
+                  "ui-render": [
+                    {
+                      "condition": "field===\"Up\"",
+                      "color": "kpi_success",
+                      "icon": "ArrowUpCircle",
+                      "text": "Up"
+                    },
+                    {
+                      "condition": "field===\"Degraded\"",
+                      "color": "kpi_major",
+                      "icon": "AlarmCircle",
+                      "text": "Degraded"
+                    },
+                    {
+                      "condition": "field===\"Down\"",
+                      "color": "kpi_critical",
+                      "icon": "ArrowDownCircle",
+                      "text": "Down"
+                    },
+                    {
+                      "condition": "field===\"Unknown\"",
+                      "color": "kpi_warning",
+                      "icon": "RemoveCircle",
+                      "text": "Unknown"
+                    }
+                  ]
+                }
+              },
+              "side": {
+                "type": "string"
+              },
+              "virtualNetwork": {
+                "type": "string"
+              },
+              "zone": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "operationalState": {
+          "description": "Up when every NIC is up. A NIC with BGP is Up only when that session is established.",
+          "type": "string",
+          "title": "Operational State",
+          "x-eda-nokia-com": {
+            "ui-render": [
+              {
+                "condition": "field===\"Up\"",
+                "color": "kpi_success",
+                "icon": "ArrowUpCircle",
+                "text": "Up"
+              },
+              {
+                "condition": "field===\"Degraded\"",
+                "color": "kpi_major",
+                "icon": "AlarmCircle",
+                "text": "Degraded"
+              },
+              {
+                "condition": "field===\"Down\"",
+                "color": "kpi_critical",
+                "icon": "ArrowDownCircle",
+                "text": "Down"
+              },
+              {
+                "condition": "field===\"Unknown\"",
+                "color": "kpi_warning",
+                "icon": "RemoveCircle",
+                "text": "Unknown"
+              }
+            ]
+          }
+        },
+        "reachable": {
+          "type": "boolean",
+          "title": "Reachable"
+        },
+        "serial": {
+          "type": "string",
+          "title": "Serial"
+        },
+        "vendor": {
+          "type": "string",
+          "title": "Vendor"
+        },
+        "version": {
+          "type": "string",
+          "title": "Version"
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "title": "Status",
+      "readOnly": true,
+      "properties": {
+        "message": {
+          "type": "string",
+          "title": "Message"
+        }
+      }
+    }
+  },
+  "x-eda-nokia-com": {
+    "ui-default-columns": [
+      ".spec.firewall"
+    ]
+  }
+}

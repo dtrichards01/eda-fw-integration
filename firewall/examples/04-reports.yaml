@@ -1,0 +1,47 @@
+apiVersion: firewall.eda.labs/v1alpha1
+kind: FirewallReport
+metadata:
+  name: palo-alto
+  namespace: clab-pan-d3l
+spec:
+  firewall: palo-alto
+  vendor: paloalto
+  operationalState: Up
+  health: 100
+  reachable: true
+  endpointType: external-endpoint
+  collection: poll
+  message: API ok
+  interfaces:
+    - name: palo-alto-inside
+      operationalState: Up
+      observedAddress: 10.31.1.1/24
+      zone: inside
+    - name: palo-alto-outside
+      operationalState: Up
+      observedAddress: 10.31.2.1/24
+      zone: outside
+---
+apiVersion: firewall.eda.labs/v1alpha1
+kind: FirewallReport
+metadata:
+  name: fortigate
+  namespace: clab-pan-d3l
+spec:
+  firewall: fortigate
+  vendor: fortinet
+  operationalState: Up
+  health: 100
+  reachable: true
+  endpointType: external-endpoint
+  collection: poll
+  message: API ok
+  interfaces:
+    - name: fortigate-inside
+      operationalState: Up
+      observedAddress: 10.21.0.1/24
+      zone: inside
+    - name: fortigate-outside
+      operationalState: Up
+      observedAddress: 10.22.0.1/24
+      zone: outside

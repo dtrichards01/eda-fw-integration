@@ -1,0 +1,202 @@
+# Leaf edge ports. Client ports join their zone bridge domain through the
+# eda.nokia.com/vnet label. Firewall ports are routed interfaces in the zone
+# VRF, so they carry firewall-link instead and no vnet label.
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: leaf1-ethernet-1-3
+  namespace: clab-pan-d3l
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: pan-inside
+spec:
+  description: client1 Palo Alto inside
+  enabled: true
+  encapType: Null
+  lldp: true
+  type: Interface
+  members:
+    - enabled: true
+      interface: ethernet-1-3
+      lacpPortPriority: 32768
+      node: leaf1
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: leaf1-ethernet-1-4
+  namespace: clab-pan-d3l
+  labels:
+    eda.nokia.com/role: edge
+    firewall-link: palo-alto-inside
+spec:
+  description: routed link to Palo Alto ethernet1/1 inside
+  enabled: true
+  encapType: Null
+  lldp: true
+  type: Interface
+  members:
+    - enabled: true
+      interface: ethernet-1-4
+      lacpPortPriority: 32768
+      node: leaf1
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: leaf1-ethernet-1-5
+  namespace: clab-pan-d3l
+  labels:
+    eda.nokia.com/role: edge
+    firewall-link: fortigate-inside
+spec:
+  description: routed link to FortiGate 1 port2 inside
+  enabled: true
+  encapType: Null
+  lldp: true
+  type: Interface
+  members:
+    - enabled: true
+      interface: ethernet-1-5
+      lacpPortPriority: 32768
+      node: leaf1
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: leaf1-ethernet-1-6
+  namespace: clab-pan-d3l
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: fg-inside
+spec:
+  description: client3 FortiGate 1 inside
+  enabled: true
+  encapType: Null
+  lldp: true
+  type: Interface
+  members:
+    - enabled: true
+      interface: ethernet-1-6
+      lacpPortPriority: 32768
+      node: leaf1
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: leaf1-ethernet-1-7
+  namespace: clab-pan-d3l
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: fg2-local
+spec:
+  description: client5 FortiGate 2 local
+  enabled: true
+  encapType: Null
+  lldp: true
+  type: Interface
+  members:
+    - enabled: true
+      interface: ethernet-1-7
+      lacpPortPriority: 32768
+      node: leaf1
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: leaf2-ethernet-1-3
+  namespace: clab-pan-d3l
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: pan-outside
+spec:
+  description: client2 Palo Alto outside
+  enabled: true
+  encapType: Null
+  lldp: true
+  type: Interface
+  members:
+    - enabled: true
+      interface: ethernet-1-3
+      lacpPortPriority: 32768
+      node: leaf2
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: leaf2-ethernet-1-4
+  namespace: clab-pan-d3l
+  labels:
+    eda.nokia.com/role: edge
+    firewall-link: palo-alto-outside
+spec:
+  description: routed link to Palo Alto ethernet1/2 outside
+  enabled: true
+  encapType: Null
+  lldp: true
+  type: Interface
+  members:
+    - enabled: true
+      interface: ethernet-1-4
+      lacpPortPriority: 32768
+      node: leaf2
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: leaf2-ethernet-1-5
+  namespace: clab-pan-d3l
+  labels:
+    eda.nokia.com/role: edge
+    firewall-link: fortigate-outside
+spec:
+  description: routed link to FortiGate 1 port3 outside
+  enabled: true
+  encapType: Null
+  lldp: true
+  type: Interface
+  members:
+    - enabled: true
+      interface: ethernet-1-5
+      lacpPortPriority: 32768
+      node: leaf2
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: leaf2-ethernet-1-6
+  namespace: clab-pan-d3l
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: fg-outside
+spec:
+  description: client4 FortiGate 1 outside
+  enabled: true
+  encapType: Null
+  lldp: true
+  type: Interface
+  members:
+    - enabled: true
+      interface: ethernet-1-6
+      lacpPortPriority: 32768
+      node: leaf2
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: leaf2-ethernet-1-7
+  namespace: clab-pan-d3l
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: fg2-remote
+spec:
+  description: client6 FortiGate 2 remote
+  enabled: true
+  encapType: Null
+  lldp: true
+  type: Interface
+  members:
+    - enabled: true
+      interface: ethernet-1-7
+      lacpPortPriority: 32768
+      node: leaf2

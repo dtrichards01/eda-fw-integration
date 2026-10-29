@@ -1,0 +1,37 @@
+[
+  {
+    "name": "Vendor",
+    "type": "string",
+    "jsonPath": ".spec.vendor"
+  },
+  {
+    "name": "Endpoint",
+    "type": "string",
+    "jsonPath": ".spec.endpointType"
+  },
+  {
+    "name": "State",
+    "type": "string",
+    "jsonPath": ".status.operationalState"
+  },
+  {
+    "name": "Health",
+    "type": "integer",
+    "jsonPath": ".status.health"
+  },
+  {
+    "name": "Health Reason",
+    "type": "string",
+    "jsonPath": ".status.healthReason"
+  },
+  {
+    "name": "Version",
+    "type": "string",
+    "jsonPath": ".status.version"
+  },
+  {
+    "name": "Management",
+    "type": "string",
+    "jsonPath": ".spec.management.url"
+  }
+]
