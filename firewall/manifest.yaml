@@ -7,7 +7,7 @@ spec:
   version: v1alpha1
   title: Firewalls
   description: Lab prototype for two firewall use cases. Not a product. Production EDA-to-firewall API is Push Pull Provider in EDA 26.12.1.
-  image: ghcr.io/dtrichards01/private-eda-registry/firewall:v1.8.9
+  image: ghcr.io/dtrichards01/private-eda-registry/firewall:v1.9.0
   author: dtrichards01
   gitPathPrefix: /
   supportedEndpoints:

@@ -7,8 +7,11 @@
 #   srl-spine-1 e1-11 br-fg2-inside   FortiGate 2 port2      underlay 10.23.0.0/24
 #   srl-spine-2 e1-11 br-fg2-outside  FortiGate 2 port3      underlay 10.24.0.0/24
 # Each zone's client is a firewall-only container on the same leaf's e1-31:
-#   fw-client-pan-inside 10.31.1.10, fw-client-pan-outside 10.31.2.10,
+#   fw-client-pan-outside 10.31.2.10,
 #   fw-client-fg-inside 10.21.1.10, fw-client-fg-outside 10.21.2.10.
+# The Palo Alto inside zone has colour hosts instead, on srl-leaf-1 e1-22..25
+# (fw-demo-hosts.clab.yml): red-1 10.31.1.10, red-2 10.31.1.11,
+# blue-1 10.31.3.10, green-1 10.31.4.10.
 # The spine ports are not interSwitch and in no VNET; the FortiGate 2
 # Firewall Interfaces build their default interface and BGP.
 # The zones are their own VNETs (dcgw-fw-vnets.yaml); no DCI or multi-service
@@ -104,42 +107,82 @@ spec:
       interface: ethernet-1-30
       enabled: true
 ---
+# Inside colour hosts (fw-demo-hosts.clab.yml), all on srl-leaf-1 in VNET
+# fw-pan-inside. The label picks the colour's VLAN.
 apiVersion: interfaces.eda.nokia.com/v1
 kind: Interface
 metadata:
-  name: srl-leaf-1-ethernet-1-31
+  name: srl-leaf-1-ethernet-1-22
   namespace: clab-srl-leaf-spine-dcgw
   labels:
     eda.nokia.com/role: edge
     eda.nokia.com/vnet: fw-pan-inside
 spec:
-  description: fw-client-pan-inside
+  description: red-1 (RED 10.31.1.10)
   enabled: true
   encapType: "Null"
   lldp: true
   type: Interface
   members:
     - node: srl-leaf-1
-      interface: ethernet-1-31
+      interface: ethernet-1-22
       enabled: true
 ---
 apiVersion: interfaces.eda.nokia.com/v1
 kind: Interface
 metadata:
-  name: srl-leaf-1-ethernet-1-32
+  name: srl-leaf-1-ethernet-1-23
   namespace: clab-srl-leaf-spine-dcgw
   labels:
     eda.nokia.com/role: edge
-    firewall-spike: pbf
+    eda.nokia.com/vnet: fw-pan-inside
 spec:
-  description: fw-client-pan-inside-2 (PBF spike)
+  description: red-2 (RED 10.31.1.11)
   enabled: true
   encapType: "Null"
   lldp: true
   type: Interface
   members:
     - node: srl-leaf-1
-      interface: ethernet-1-32
+      interface: ethernet-1-23
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-leaf-1-ethernet-1-24
+  namespace: clab-srl-leaf-spine-dcgw
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: fw-pan-blue
+spec:
+  description: blue-1 (BLUE 10.31.3.10)
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  type: Interface
+  members:
+    - node: srl-leaf-1
+      interface: ethernet-1-24
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-leaf-1-ethernet-1-25
+  namespace: clab-srl-leaf-spine-dcgw
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: fw-pan-green
+spec:
+  description: green-1 (GREEN 10.31.4.10)
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  type: Interface
+  members:
+    - node: srl-leaf-1
+      interface: ethernet-1-25
       enabled: true
 ---
 apiVersion: interfaces.eda.nokia.com/v1

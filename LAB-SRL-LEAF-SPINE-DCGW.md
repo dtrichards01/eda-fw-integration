@@ -57,7 +57,7 @@ or client interfaces, and spare ports. It never reuses another project's.
 |---------|-------|---------|------------|
 | DCI | `vnet-1`, `vnet-2` (hub), `vnet-5`, `vnet-3`, `vnet-4`, `vnet-mh-l2-avtep`; RICs `router-interconnect-vnet-1/5` (pod NS) and `-vnet-2` (WAN NS); BDIs `bd-interconnect-vnet-3` (pod NS), `-vnet-4` (WAN NS) | `client-1`, `client-2`, `client-4`, `client-5`, `client-6`, `client-10-avtep` (eth1 / bond0), `client-3`, `client-7`, `client-8` | client ports e1-5 / e1-6 on leaf-1/2/4/5/6, the leaf-3/4 LAG |
 | Tenancy | `tenant-a/vnet-a`, `tenant-b/vnet-b` (namespaces `tenant-a`, `tenant-b`) | `client-1`, `client-2` on eth2 `10.99.0.0/24` (tenant-a demo) | granted leaf-2 e1-5, leaf-1 e1-6; Tenant Interfaces leaf-1 e1-21, leaf-3/4 e1-20 |
-| Firewall | `fw-pan-inside`, `fw-pan-outside`, `fw-fg-inside`, `fw-fg-outside` | `fw-client-pan-inside`, `fw-client-pan-outside`, `fw-client-fg-inside`, `fw-client-fg-outside` | leaf-1..4 e1-30 (firewall links), e1-31 (firewall clients), spine-1/2 e1-11 (FortiGate 2) |
+| Firewall | `fw-pan-inside`, `fw-pan-outside`, `fw-fg-inside`, `fw-fg-outside` | `fw-demo-red-1`, `fw-demo-red-2`, `fw-demo-blue-1`, `fw-demo-green-1` (lab `fw-demo`), `fw-client-pan-outside`, `fw-client-fg-inside`, `fw-client-fg-outside` | leaf-1..4 e1-30 (firewall links), leaf-1 e1-22..25 (`fw-demo` hosts), leaf-2/3/4 e1-31 (firewall clients), spine-1/2 e1-11 (FortiGate 2) |
 
 The tenancy demo uses the second NIC (eth2) of the DCI clients `client-1` and
 `client-2`. Their eth1 stays on the DCI services; tenancy never touches it.
@@ -119,7 +119,7 @@ The findings and the gap list are in `EDA-vnet-multitenancy-app/docs/nokia-issue
 
 | Firewall | Inside | Outside |
 |----------|--------|---------|
-| Palo Alto (AS 65100) | `fw-pan-inside`, srl-leaf-1, client `10.31.1.10`, link `10.31.11.0/30` | `fw-pan-outside`, srl-leaf-4, client `10.31.2.10`, link `10.31.12.0/30` |
+| Palo Alto (AS 65100) | `fw-pan-inside`, srl-leaf-1, RED `10.31.1.0/24` (red-1 `.10`, red-2 `.11`), BLUE `10.31.3.0/24` (blue-1 `.10`), GREEN `10.31.4.0/24` (green-1 `.10`), link `10.31.11.0/30` | `fw-pan-outside`, srl-leaf-4, client `10.31.2.10`, link `10.31.12.0/30` |
 | FortiGate 1 (AS 65201) | `fw-fg-inside`, srl-leaf-3, client `10.21.1.10`, link `10.21.11.0/30` | `fw-fg-outside`, srl-leaf-2, client `10.21.2.10`, link `10.21.12.0/30` |
 | FortiGate 2 (AS 65202) | `srl-spine-1` e1-11 `10.23.0.0/24`, default router `router-srl-spine-1`, IPv4 + EVPN | `srl-spine-2` e1-11 `10.24.0.0/24`, `router-srl-spine-2` |
 
@@ -155,7 +155,7 @@ The firewall docs are `firewall/docs/README.md`, `SUMMARY.md`, `POLICY-GATES.md`
 | Check | Expected | 2026-11-02 |
 |-------|----------|------------|
 | Firewall prefixes (`10.21/16`, `10.31/16`, `10.23/24`, `10.24/24`) in DCI VRFs `router-1`, `router-3` | none | 0 |
-| client-1 (DCI) to `10.31.1.10` (firewall client) | fail | 100% loss |
+| client-1 (DCI) to `10.31.1.10` (firewall client red-1) | fail | 100% loss |
 | group-based-policy in DCI bridge domains | none | 0 lines |
 | DCI spoke isolation (client-1 to client-4) | fail | 100% loss |
 | EVI, VNI or route target shared between a firewall object and a DCI or tenancy object, read from the switches | none | 0 |
@@ -164,7 +164,7 @@ The firewall docs are `firewall/docs/README.md`, `SUMMARY.md`, `POLICY-GATES.md`
 
 | Zone | VRF EVI and VNI | Bridge domain EVI and VNI |
 |------|-----------------|---------------------------|
-| fw-pan-inside | 3111 | 3101 |
+| fw-pan-inside | 3111 | 3101 (RED); `fw-pan-blue` 3103, `fw-pan-green` 3104 |
 | fw-pan-outside | 3112 | 3102 |
 | fw-fg-inside | 3211 | 3201 |
 | fw-fg-outside | 3212 | 3202 |
@@ -173,8 +173,8 @@ The route target is `target:1:<evi>`. Any new VNET in this lab takes explicit va
 
 ## Caveats
 
-- **Firewall clients are not in the topology file.** They are plain containers (`--network none`, label `fw-test=client`) cabled with `containerlab tools veth`. A containerlab redeploy or a container restart loses their e1-31 cable.
-- **Second PAN inside host for steering tests.** `fw-client-pan-inside-2` (10.31.13.2/30, gateway 10.31.13.1, `--network none`, label `fw-test=client`) is cabled to srl-leaf-1 e1-32, a routed interface `fw-pan-inside-host2` in `fw-pan-inside-vrf`. It runs nginx on port 80. RED to host2 is same-VRF traffic that does not cross the Palo Alto unless `dcgw-fw-watch-pbf.yaml` is applied (proven 2026-11-04). Like the other clients, a redeploy or a container restart loses its cable and address.
+- **Firewall clients are not in the topology file.** `fw-client-pan-outside` and the FortiGate clients are plain containers (`--network none`, label `fw-test=client`) cabled with `containerlab tools veth`. A containerlab redeploy or a container restart loses their e1-31 cable.
+- **Palo Alto inside demo hosts are their own containerlab lab.** `fw-demo` (`fw-demo-hosts.clab.yml`, run with `bash scripts/fw-demo-hosts.sh deploy|status|destroy`) has red-1, red-2, blue-1 and green-1 on srl-leaf-1 e1-22..25, with srl-leaf-1 as an `ext-container`: deploying or destroying the lab adds or removes only those cables, and leaves the leaf and the DCI topology alone. blue-1 and green-1 run nginx. A host container restart loses its cable; `deploy` re-creates it. The earlier `fw-client-pan-inside`, `fw-client-pan-inside-2` (host2) and routed interface `fw-pan-inside-host2` on e1-32 are retired (2026-11-04).
 - **Tenancy spare ports have placeholder cables.** Since 2026-11-02, leaf-1 e1-20 and e1-21 and leaf-2/3/4 e1-20 are each cabled to an idle container `tnt-port-leaf-N-e1-M` (label `tnt-test=spare-port`, `--network none`, no IP address) with `containerlab tools veth`. These cables put every production interface Up. Like the firewall clients, a redeploy or a container restart loses them. To re-cable, run the host's `containerlab` through a privileged helper container (`docker run --privileged --pid=host --net=host --entrypoint chroot <image> /proc/1/root containerlab tools veth create -a srl-leaf-1:e1-20 -b tnt-port-leaf-1-e1-20:eth1`), because `sudo` needs a password on k0r4. To use a port for a real tenant client, delete its placeholder container first.
 - **Firewall cables cross hosts.** Each firewall NIC reaches its leaf through a host bridge on k0r4. The FortiGate cables also run over VXLAN 10021 to 10024 to `.50`. None of these are EDA objects.
 - **FortiGate 1's static default route predates this work.** It has a static default via port1 for management NAT. Leave it as it is.

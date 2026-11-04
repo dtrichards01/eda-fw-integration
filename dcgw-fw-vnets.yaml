@@ -1,7 +1,8 @@
 # Firewall-only zones in clab-srl-leaf-spine-dcgw. They share the containerlab
 # with the DCI and multi-service work but touch none of their VNETs.
 # One VNET per zone, on one leaf:
-#   client port e1-31 -> bridge domain -> IRB gateway (.1/24) in the zone VRF
+#   client port -> bridge domain -> IRB gateway (.1/24) in the zone VRF
+#   (e1-31, except fw-pan-inside: its colour hosts are on e1-22..25)
 #   firewall port e1-30 -> routed interface (/30, leaf .1, firewall .2)
 #   eBGP on the routed interface; the zone exports its local subnets only.
 # Inside and outside VRFs share no routes, so the firewall is the only path
@@ -16,8 +17,14 @@
 # hand in 100-109 / 200-209, which the pools still hand out, so pool-allocated
 # values here collided with them.
 #   zone            VRF EVI/VNI  BD EVI/VNI
-#   fw-pan-inside   3111         3101
+#   fw-pan-inside   3111         3101 (RED), 3103 (BLUE), 3104 (GREEN)
 #   fw-pan-outside  3112         3102
+# fw-pan-inside holds three colour subnets in one VRF on srl-leaf-1, so
+# traffic between colours is routed and can be steered through the PAN:
+#   RED   10.31.1.0/24  VLAN fw-pan-inside  red-1 e1-22, red-2 e1-23
+#   BLUE  10.31.3.0/24  VLAN fw-pan-blue    blue-1 e1-24
+#   GREEN 10.31.4.0/24  VLAN fw-pan-green   green-1 e1-25
+# The hosts are the fw-demo containerlab (fw-demo-hosts.clab.yml).
 #   fw-fg-inside    3211         3201
 #   fw-fg-outside   3212         3202
 apiVersion: services.eda.nokia.com/v2
@@ -68,6 +75,38 @@ spec:
             tunnelIndexPool: tunnel-index-pool
             vni: 3101
             vniPool: vni-pool
+    - name: fw-pan-blue
+      spec:
+        type: EVPNVXLAN
+        evi: 3103
+        eviPool: evi-pool
+        importTarget: target:1:3103
+        exportTarget: target:1:3103
+        macLimit: 2000
+        macLearning:
+          enabled: true
+          agingTimeSeconds: 300
+        encapOptions:
+          vxlan:
+            tunnelIndexPool: tunnel-index-pool
+            vni: 3103
+            vniPool: vni-pool
+    - name: fw-pan-green
+      spec:
+        type: EVPNVXLAN
+        evi: 3104
+        eviPool: evi-pool
+        importTarget: target:1:3104
+        exportTarget: target:1:3104
+        macLimit: 2000
+        macLearning:
+          enabled: true
+          agingTimeSeconds: 300
+        encapOptions:
+          vxlan:
+            tunnelIndexPool: tunnel-index-pool
+            vni: 3104
+            vniPool: vni-pool
   vlans:
     - name: fw-pan-inside
       spec:
@@ -75,11 +114,23 @@ spec:
         vlanID: "null"
         interfaceSelectors:
           - eda.nokia.com/vnet=fw-pan-inside
+    - name: fw-pan-blue
+      spec:
+        bridgeDomain: fw-pan-blue
+        vlanID: "null"
+        interfaceSelectors:
+          - eda.nokia.com/vnet=fw-pan-blue
+    - name: fw-pan-green
+      spec:
+        bridgeDomain: fw-pan-green
+        vlanID: "null"
+        interfaceSelectors:
+          - eda.nokia.com/vnet=fw-pan-green
   bridgeInterfaces: []
   irbInterfaces:
     - name: fw-pan-inside-gw
       spec:
-        description: fw-client-pan-inside gateway
+        description: RED gateway
         bridgeDomain: fw-pan-inside
         router: fw-pan-inside-vrf
         ipMTU: 1500
@@ -92,6 +143,36 @@ spec:
               ipPrefix: 10.31.1.1/24
               primary: true
               anycast: false
+    - name: fw-pan-blue-gw
+      spec:
+        description: BLUE gateway
+        bridgeDomain: fw-pan-blue
+        router: fw-pan-inside-vrf
+        ipMTU: 1500
+        indexAllocation:
+          indexPool: irb-subif-pool
+          mode: GlobalPool
+        ipAddresses:
+          - node: srl-leaf-1
+            ipv4Address:
+              ipPrefix: 10.31.3.1/24
+              primary: true
+              anycast: false
+    - name: fw-pan-green-gw
+      spec:
+        description: GREEN gateway
+        bridgeDomain: fw-pan-green
+        router: fw-pan-inside-vrf
+        ipMTU: 1500
+        indexAllocation:
+          indexPool: irb-subif-pool
+          mode: GlobalPool
+        ipAddresses:
+          - node: srl-leaf-1
+            ipv4Address:
+              ipPrefix: 10.31.4.1/24
+              primary: true
+              anycast: false
   routedInterfaces:
     - name: fw-pan-inside-transit
       spec:
@@ -102,17 +183,6 @@ spec:
         ipMTU: 1500
         ipv4Addresses:
           - ipPrefix: 10.31.11.1/30
-            primary: true
-    # Second inside host for the WATCH steering spike (dcgw-fw-watch-pbf.yaml).
-    - name: fw-pan-inside-host2
-      spec:
-        description: fw-client-pan-inside-2 (PBF spike)
-        interface: srl-leaf-1-ethernet-1-32
-        router: fw-pan-inside-vrf
-        vlanID: "null"
-        ipMTU: 1500
-        ipv4Addresses:
-          - ipPrefix: 10.31.13.1/30
             primary: true
   protocols:
     bgp:

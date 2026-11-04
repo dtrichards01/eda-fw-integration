@@ -5,19 +5,25 @@ Talks to the Palo Alto through the XML API only, with the credentials of the
 palo-alto Firewall's Secret, and to EDA through kubectl. Never prints a
 secret.
 
+Hosts (fw-demo-hosts.clab.yml, all on srl-leaf-1 in VRF fw-pan-inside-vrf):
+red-1 10.31.1.10 and red-2 10.31.1.11 (RED), blue-1 10.31.3.10 (BLUE),
+green-1 10.31.4.10 (GREEN); outside 10.31.2.10 (fw-client-pan-outside),
+behind the PAN.
+
   baseline     back to the start: no AssociationPolicies for the demo groups,
                no EDA demo or fixture objects on the PAN (lab-untagged and
                allow-all stay), no registered IPs; test hosts ready
-  rules        layer 1 (PAN): groups, service, export tag and three exported rules
-  associate    layer 2 (EDA): AssociationPolicies eda-red, eda-blue, eda-host2
-  watch-rule   layer 3 (PAN): tags, dynamic group eda-watched, rule EDA-WATCH-HOST2
-  tag IP       layer 4 (PAN runtime): register IP with tag eda-security-watch, no commit
+  rules        layer 1 (PAN): groups, services, export tag and four exported rules
+  associate    layer 2 (EDA): AssociationPolicies eda-red, eda-blue, eda-green
+  watch-rule   layer 3 (PAN): tags, dynamic group eda-watched, rule EDA-WATCH-RED
+  tag IP       layer 4 (PAN runtime): register IP (default red-1) with tag
+               eda-security-watch, no commit
   untag IP     unregister it
-  watch-allow  what if: set EDA-WATCH-HOST2 to allow and see the collector warn
+  watch-allow  what if: set EDA-WATCH-RED to allow and see the collector warn
                (watch-rule puts it back to deny)
-  test         data path from 10.31.1.10 and 10.31.1.11, PAN sessions, leaf PBR
+  test         data path from red-1, red-2 and blue-1, PAN sessions, leaf PBR
   report       the policy report as EDA has it
-  all          baseline, rules, associate, watch-rule, tag 10.31.1.10, test, untag, baseline
+  all          baseline, rules, associate, watch-rule, tag red-1, test, untag, baseline
 """
 import base64
 import json
@@ -35,13 +41,31 @@ K = ["kubectl", "--context", "admin@eda-compute-cluster"]
 V = "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']"
 RULES = V + "/rulebase/security/rules"
 WATCH_TAG = "eda-security-watch"
-RED, RED_PEER, HOST2, BLUE = "10.31.1.10", "10.31.1.11", "10.31.13.2", "10.31.2.10"
+WATCH_RULE = "EDA-WATCH-RED"
 ASSOCIATIONS = "/tmp/08-demo-associations.yaml"
 
-DEMO_RULES = ["EDA-RED-to-BLUE-WEB", "EDA-RED-to-HOST2-WEB", "EDA-RED-to-HOST2-SSH", "EDA-RED-to-HOST2-DENY",
-              "EDA-WATCH-HOST2"]
-# Discovery fixtures from fw-pan-policy-fixtures.sh and the v1.8.8 WATCH spike.
-FIXTURE_RULES = ["EDA-RED-to-BLUE-ALLOW", "EDA-RED-to-SECURE-ALLOW", "EDA-RED-to-GREEN-DENY", "eda-icmp-c1-c2",
+HOSTS = {
+    "red-1": ("fw-demo-red-1", "10.31.1.10"),
+    "red-2": ("fw-demo-red-2", "10.31.1.11"),
+    "blue-1": ("fw-demo-blue-1", "10.31.3.10"),
+    "green-1": ("fw-demo-green-1", "10.31.4.10"),
+    "outside": ("fw-client-pan-outside", "10.31.2.10"),
+}
+WEB_SERVERS = ["blue-1", "green-1", "outside"]
+
+SUBNETS = (("eda-red-subnet", "10.31.1.0/24", "RED IRB subnet, VLAN fw-pan-inside", "eda-red"),
+           ("eda-blue-subnet", "10.31.3.0/24", "BLUE IRB subnet, VLAN fw-pan-blue", "eda-blue"),
+           ("eda-green-subnet", "10.31.4.0/24", "GREEN IRB subnet, VLAN fw-pan-green", "eda-green"))
+EXPORTED = (("EDA-RED-to-BLUE-WEB", "eda-red", "eda-blue", "eda-tcp-web", "allow", "RED may reach BLUE on the web ports"),
+            ("EDA-RED-to-BLUE-SSH", "eda-red", "eda-blue", "eda-tcp-ssh", "deny", "RED may not SSH to BLUE"),
+            ("EDA-BLUE-to-GREEN-WEB", "eda-blue", "eda-green", "eda-tcp-web", "allow", "BLUE may reach GREEN on the web ports"),
+            ("EDA-RED-to-GREEN-DENY", "eda-red", "eda-green", "any", "deny", "RED may not reach GREEN at all"))
+ENTRIES = 6
+
+DEMO_RULES = [r[0] for r in EXPORTED] + [WATCH_RULE]
+# Older demo layouts and discovery fixtures, removed by baseline too.
+FIXTURE_RULES = ["EDA-RED-to-HOST2-WEB", "EDA-RED-to-HOST2-SSH", "EDA-RED-to-HOST2-DENY", "EDA-WATCH-HOST2",
+                 "EDA-RED-to-BLUE-ALLOW", "EDA-RED-to-SECURE-ALLOW", "eda-icmp-c1-c2",
                  "eda-deny-ssh-c1-c2", "eda-web-l4", "eda-appid-web", "eda-disabled", "eda-negated-src",
                  "EDA-WATCH-RED-HOST2"]
 GROUPS = ["eda-red", "eda-blue", "eda-green", "eda-host2", "eda-watched", "web-servers", "dag-web",
@@ -122,10 +146,6 @@ class PAN:
         if not self.ok(body):
             raise SystemExit("user-id: %s" % msg(body))
 
-    def version(self):
-        m = re.search(r"<version>(\d+)</version>", self.op("<show><config><audit><info></info></audit></config></show>"))
-        return m.group(1) if m else ""
-
     def commit(self, description):
         job = None
         for attempt in range(8):
@@ -167,8 +187,9 @@ def members(tag, values):
     return "<%s>%s</%s>" % (tag, "".join("<member>%s</member>" % v for v in values), tag)
 
 
-def rule_xml(frm, to, src, dst, service, action, tags, description):
-    return (members("from", [frm]) + members("to", [to]) + members("source", [src]) + members("destination", [dst])
+def rule_xml(src, dst, service, action, tags, description):
+    """An intrazone inside-to-inside rule; src and dst are lists of groups."""
+    return (members("from", ["inside"]) + members("to", ["inside"]) + members("source", src) + members("destination", dst)
             + members("source-user", ["any"]) + members("category", ["any"]) + members("application", ["any"])
             + members("service", [service]) + "<action>%s</action><log-end>yes</log-end>" % action
             + members("tag", tags) + "<description>%s</description>" % description)
@@ -192,14 +213,17 @@ def report():
              st.get("steered"), "yes" if committed else "no"))
     for g in s.get("groups") or []:
         print("   group %-10s %-12s %s" % (g["addressGroup"], g["state"], "; ".join(g.get("reasons") or [])))
+    for rule in s.get("rules") or []:
+        if rule.get("classification") in ("UNSUPPORTED", "NGFW_REQUIRED") or rule.get("reasons"):
+            print("   rule  %-22s %s %s" % (rule["name"], rule.get("classification"), "; ".join(rule.get("reasons") or [])))
     for e in (d.get("policy") or {}).get("entries") or []:
         port = e.get("destinationPortNumber") or ""
         print("   entry %-22s %s -> %s %s %s %s" % (e["rule"], e["sourceGroupTag"], e["destinationGroupTag"],
                                                   e.get("protocol") or "any", port, e["forward"]))
     for row in d.get("steering") or []:
-        print("   steer %-16s %-8s %s -> %s %s" % (row["rule"], row["state"], row["source"].get("prefix", "-"),
-                                                   row["destination"].get("prefix", "-"),
-                                                   "via " + row["nextHop"] if row.get("nextHop") else ""))
+        print("   steer %-14s %-8s %s -> %s %s" % (row["rule"], row["state"], row["source"].get("prefix", "-"),
+                                                 row["destination"].get("prefix", "-"),
+                                                 "via " + row["nextHop"] if row.get("nextHop") else ""))
         for x in (row.get("reasons") or []) + (row.get("warnings") or []):
             print("         " + x)
     return r
@@ -233,17 +257,24 @@ def entries(s):
     return len(((s.get("derived") or {}).get("policy") or {}).get("entries") or [])
 
 
+def report_revision():
+    r = kjson("-n", NS, "get", "firewallpolicyreport", "palo-alto")
+    return ((r or {}).get("spec") or {}).get("snapshot", {}).get("policyRevision")
+
+
 # ---------------------------------------------------------------- modes
 
 def prep():
-    """Test hosts: a second RED address that is never watched, and web servers."""
-    have = sh(["docker", "exec", "fw-client-pan-inside", "ip", "-4", "-o", "addr", "show", "dev", "eth1"])
-    if RED_PEER not in have:
-        sh(["docker", "exec", "fw-client-pan-inside", "ip", "addr", "add", RED_PEER + "/24", "dev", "eth1"], check=True)
-    for c in ("fw-client-pan-outside", "fw-client-pan-inside-2"):
+    """The demo hosts are up and the web servers listen on port 80."""
+    missing = [n for n, (c, _) in HOSTS.items()
+               if sh(["docker", "inspect", "-f", "{{.State.Running}}", c]).strip() != "true"]
+    if missing:
+        raise SystemExit("hosts not running: %s (run: bash scripts/fw-demo-hosts.sh deploy)" % ", ".join(missing))
+    for n in WEB_SERVERS:
+        c = HOSTS[n][0]
         if ":80 " not in sh(["docker", "exec", c, "sh", "-c", "ss -ltn"]):
             sh(["docker", "exec", "-d", c, "nginx"], check=True)
-    print("  hosts: RED %s and %s on fw-client-pan-inside, web on host2 %s and BLUE %s" % (RED, RED_PEER, HOST2, BLUE))
+    print("  hosts: " + ", ".join("%s %s" % (n, ip) for n, (_, ip) in HOSTS.items()) + "; web on " + ", ".join(WEB_SERVERS))
 
 
 def baseline(pan):
@@ -285,31 +316,24 @@ def rules(pan):
     print("== layer 1: PAN groups and exported rules")
     pan.set(V + "/tag/entry[@name='eda-export-to-gbp']",
             "<color>color3</color><comments>EDA exports this rule to the fabric microsegmentation policy</comments>")
-    for name, prefix, what in (("eda-red-subnet", "10.31.1.0/24", "RED IRB subnet, VNET fw-pan-inside"),
-                               ("eda-blue-subnet", "10.31.2.0/24", "BLUE IRB subnet, VNET fw-pan-outside"),
-                               ("eda-host2-subnet", "10.31.13.0/30", "host2 routed subnet, VNET fw-pan-inside")):
+    for name, prefix, what, group in SUBNETS:
         pan.set(V + "/address/entry[@name='%s']" % name, "<ip-netmask>%s</ip-netmask><description>%s</description>" % (prefix, what))
-    for group, obj in (("eda-red", "eda-red-subnet"), ("eda-blue", "eda-blue-subnet"), ("eda-host2", "eda-host2-subnet")):
-        pan.set(V + "/address-group/entry[@name='%s']" % group, members("static", [obj]))
+        pan.set(V + "/address-group/entry[@name='%s']" % group, members("static", [name]))
     pan.set(V + "/service/entry[@name='eda-tcp-web']", "<protocol><tcp><port>80,443</port></tcp></protocol>")
     pan.set(V + "/service/entry[@name='eda-tcp-ssh']", "<protocol><tcp><port>22</port></tcp></protocol>")
-    exported = ["eda-export-to-gbp"]
-    for name, frm, to, src, dst, svc, action, desc in (
-            ("EDA-RED-to-BLUE-WEB", "inside", "outside", "eda-red", "eda-blue", "eda-tcp-web", "allow", "RED may reach BLUE on the web ports"),
-            ("EDA-RED-to-HOST2-WEB", "inside", "inside", "eda-red", "eda-host2", "eda-tcp-web", "allow", "RED may reach host2 on the web ports"),
-            ("EDA-RED-to-HOST2-SSH", "inside", "inside", "eda-red", "eda-host2", "eda-tcp-ssh", "deny", "RED may not SSH to host2")):
-        pan.set(RULES + "/entry[@name='%s']" % name, rule_xml(frm, to, src, dst, svc, action, exported, desc))
+    for name, src, dst, svc, action, desc in EXPORTED:
+        pan.set(RULES + "/entry[@name='%s']" % name, rule_xml([src], [dst], svc, action, ["eda-export-to-gbp"], desc))
         pan.move_before(name, "lab-untagged")
     before = report_revision()
     if pan.commit("EDA demo layer 1: exported rules"):
-        wait_report(lambda s: s["snapshot"].get("policyRevision") != before and s["summary"].get("exported") == 3,
-                    "three exported rules, GroupTags derived")
+        wait_report(lambda s: s["snapshot"].get("policyRevision") != before and s["summary"].get("exported") == len(EXPORTED),
+                    "%d exported rules, GroupTags derived" % len(EXPORTED))
 
 
 def associate():
     print("== layer 2: EDA AssociationPolicies")
     print("  " + kube("apply", "-f", ASSOCIATIONS).strip().replace("\n", "\n  "))
-    wait_report(lambda s: entries(s) == 5, "fw-palo-alto built with 5 entries")
+    wait_report(lambda s: entries(s) == ENTRIES, "fw-palo-alto built with %d entries" % ENTRIES)
 
 
 def watch_rule(pan):
@@ -320,119 +344,160 @@ def watch_rule(pan):
             "<color>color1</color><comments>Runtime tag on a workload IP under watch</comments>")
     pan.set(V + "/address-group/entry[@name='eda-watched']",
             "<dynamic><filter>'%s'</filter></dynamic><description>Workloads under watch</description>" % WATCH_TAG)
-    pan.set(RULES + "/entry[@name='EDA-WATCH-HOST2']",
-            rule_xml("inside", "inside", "eda-watched", "eda-host2", "any", "deny", ["eda-watch"],
-                     "Watched workloads to host2 go through this firewall; what the rules above allow, nothing else"))
-    pan.move_before("EDA-WATCH-HOST2", "lab-untagged")
+    pan.set(RULES + "/entry[@name='%s']" % WATCH_RULE,
+            rule_xml(["eda-watched"], ["eda-blue", "eda-green"], "any", "deny", ["eda-watch"],
+                     "Watched workloads to BLUE and GREEN go through this firewall: what the rules above allow, nothing else"))
+    pan.move_before(WATCH_RULE, "lab-untagged")
     before = report_revision()
     if pan.commit("EDA demo layer 3: watch rule"):
         wait_report(lambda s: s["snapshot"].get("policyRevision") != before and
                     len(rows(s, "ARMED")) + len(rows(s, "STEERED")) >= 1 and
-                    not any(r.get("warnings") for r in rows(s, "STEERED")), "EDA-WATCH-HOST2 armed or steered, no warnings")
+                    not any(r.get("warnings") for r in rows(s, "STEERED")), "%s armed or steered, no warnings" % WATCH_RULE)
 
 
 def watch_allow(pan):
-    print("== what if: EDA-WATCH-HOST2 action allow (the guard)")
-    pan.set(RULES + "/entry[@name='EDA-WATCH-HOST2']", "<action>allow</action>")
+    print("== what if: %s action allow (the guard)" % WATCH_RULE)
+    pan.set(RULES + "/entry[@name='%s']" % WATCH_RULE, "<action>allow</action>")
     before = report_revision()
     if pan.commit("EDA demo: watch rule falls through to allow"):
         wait_report(lambda s: s["snapshot"].get("policyRevision") != before and
                     any(r.get("warnings") for r in rows(s, "STEERED")), "a watch warning")
 
 
+def steered(s, ip):
+    return any(r["source"].get("prefix") == ip + "/32" for r in rows(s, "STEERED"))
+
+
 def tag(pan, ip):
     print("== tag %s %s (runtime, no commit)" % (ip, WATCH_TAG))
     pan.uid("<register><entry ip=\"%s\">%s</entry></register>" % (ip, members("tag", [WATCH_TAG])))
-    wait_report(lambda s: any(r["source"].get("prefix") == ip + "/32" for r in rows(s, "STEERED")), "%s steered" % ip)
+    wait_report(lambda s: steered(s, ip), "%s steered" % ip)
     leaf_pbr()
 
 
 def untag(pan, ip):
     print("== untag %s" % ip)
     pan.uid("<unregister><entry ip=\"%s\">%s</entry></unregister>" % (ip, members("tag", [WATCH_TAG])))
-    wait_report(lambda s: not any(r["source"].get("prefix") == ip + "/32" for r in rows(s, "STEERED")), "%s released" % ip)
+    wait_report(lambda s: not steered(s, ip), "%s released" % ip)
     leaf_pbr()
 
 
-def report_revision():
-    r = kjson("-n", NS, "get", "firewallpolicyreport", "palo-alto")
-    return ((r or {}).get("spec") or {}).get("snapshot", {}).get("policyRevision")
-
-
-def leaf():
-    for name in sh(["docker", "ps", "--format", "{{.Names}}"]).split():
-        if name.endswith("srl-leaf-1"):
-            return name
-    return None
-
-
 def leaf_pbr():
-    out = sh(["docker", "exec", leaf(), "sr_cli", "-d",
+    out = sh(["docker", "exec", "srl-leaf-1", "sr_cli", "-d",
               "info from running network-instance fw-pan-inside-vrf policy-forwarding"])
     pols = sorted(set(re.findall(r"policy (fw-steer-\S+)", out)))
     matches = sorted(set(re.findall(r"prefix (\S+)", out)))
     print("  srl-leaf-1 policy-forwarding: %s" % (", ".join(pols) or "none"), ("(%s)" % " ".join(matches)) if matches else "")
 
 
-def tcp_probe(src, dst, port):
+def tcp_probe(container, dst, port):
     start = time.time()
-    r = subprocess.run(["docker", "exec", "fw-client-pan-inside", "nc", "-z", "-w", "3", "-s", src, dst, str(port)],
-                       capture_output=True, text=True)
+    r = subprocess.run(["docker", "exec", container, "nc", "-z", "-w", "3", dst, str(port)], capture_output=True, text=True)
     if r.returncode == 0:
         return "open"
     return "dropped" if time.time() - start > 2.5 else "refused by host"
 
 
+def probe(src, dst, ssh=False):
+    c, sip = HOSTS[src]
+    dip = HOSTS[dst][1]
+    web = sh(["docker", "exec", c, "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "4",
+              "http://%s/" % dip]) or "000"
+    loss = re.search(r"(\d+)% packet loss", sh(["docker", "exec", c, "ping", "-c", "3", "-W", "1", dip]))
+    extra = ", ssh %s" % tcp_probe(c, dip, 22) if ssh else ""
+    print("  %-7s %-10s -> %-7s %-10s http %s%s, ping %s%% loss" % (src, sip, dst, dip, web, extra,
+                                                                  loss.group(1) if loss else "?"))
+
+
+def pan_log(pan, ip, since):
+    query = "( addr.src in %s ) and ( receive_time geq '%s' )" % (ip, since)
+    job = re.search(r"<job>(\d+)</job>", pan.call({"type": "log", "log-type": "traffic", "nlogs": "100", "query": query}))
+    if not job:
+        return {}
+    body = ""
+    for _ in range(15):
+        body = pan.call({"type": "log", "action": "get", "job-id": job.group(1)})
+        if "<status>FIN</status>" in body:
+            break
+        time.sleep(2)
+    hits = {}
+    for e in ET.fromstring(body).iter("entry"):
+        key = (e.findtext("dst"), e.findtext("dport") if e.findtext("proto") == "tcp" else "", e.findtext("app"),
+               e.findtext("action"), e.findtext("rule"))
+        if key[0]:
+            hits[key] = hits.get(key, 0) + 1
+    return hits
+
+
+def traffic_log(pan, src, since):
+    """What the PAN saw from src since a PAN time. Logs arrive up to a minute late."""
+    ip = HOSTS[src][1]
+    hits, last = {}, None
+    for _ in range(12):
+        hits = pan_log(pan, ip, since)
+        if hits and hits == last:
+            break
+        last = hits
+        time.sleep(10)
+    if not hits:
+        print("  PAN traffic log from %s %s: nothing, the PAN never saw it" % (src, ip))
+        return
+    print("  PAN traffic log from %s %s:" % (src, ip))
+    for (dst, port, app, action, rule), n in sorted(hits.items()):
+        name = next((h for h, (_, a) in HOSTS.items() if a == dst), dst)
+        print("    -> %-7s %-13s app %-15s %-5s rule %s" % (name, dst + (":" + port if port else ""), app, action, rule))
+
+
+def pan_time(pan):
+    m = re.search(r"<result>([^<]+)</result>", pan.op("<show><clock></clock></show>"))
+    t = time.strptime(" ".join(m.group(1).split()[1:4] + m.group(1).split()[-1:]), "%b %d %H:%M:%S %Y")
+    return time.strftime("%Y/%m/%d %H:%M:%S", t)
+
+
 def test(pan):
     print("== data path")
-    for src in (RED, RED_PEER):
-        web = sh(["docker", "exec", "fw-client-pan-inside", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
-                  "--max-time", "4", "--interface", src, "http://%s/" % HOST2]) or "000"
-        ping = sh(["docker", "exec", "fw-client-pan-inside", "ping", "-c", "3", "-W", "1", "-I", src, HOST2])
-        loss = re.search(r"(\d+)% packet loss", ping)
-        print("  %s -> host2 %s: http %s, ssh %s, ping %s%% loss" % (src, HOST2, web, tcp_probe(src, HOST2, 22),
-                                                                   loss.group(1) if loss else "?"))
-    web = sh(["docker", "exec", "fw-client-pan-inside", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "4",
-              "--interface", RED, "http://%s/" % BLUE]) or "000"
-    ping = re.search(r"(\d+)% packet loss", sh(["docker", "exec", "fw-client-pan-inside", "ping", "-c", "3", "-W", "1", "-I", RED, BLUE]))
-    print("  %s -> BLUE %s: http %s, ping %s%% loss (through the PAN, inside to outside)" % (RED, BLUE, web, ping.group(1) if ping else "?"))
-    sessions = pan.op("<show><session><all><filter><destination>%s</destination></filter></all></session></show>" % HOST2)
-    seen = set()
-    for e in ET.fromstring(sessions).iter("entry"):
-        key = (e.findtext("source"), e.findtext("dport"), e.findtext("application"), e.findtext("rule") or e.findtext("security-rule"))
-        if key[0] and key not in seen:
-            seen.add(key)
-            print("  PAN session %s -> %s:%s app %s rule %s zone %s -> %s" % (key[0], HOST2, key[1], key[2], key[3],
-                                                                              e.findtext("from"), e.findtext("to")))
-    if not seen:
-        print("  PAN sessions to host2: none")
+    since = pan_time(pan)
+    for src in ("red-1", "red-2"):
+        probe(src, "blue-1", ssh=True)
+        probe(src, "green-1")
+        probe(src, "outside")
+    probe("blue-1", "green-1")
+    for src in ("red-1", "red-2"):
+        traffic_log(pan, src, since)
     leaf_pbr()
+
+
+def target(arg):
+    return HOSTS[arg][1] if arg in HOSTS else arg
 
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "report"
-    ip = sys.argv[2] if len(sys.argv) > 2 else RED
+    ip = target(sys.argv[2]) if len(sys.argv) > 2 else HOSTS["red-1"][1]
     if mode == "report":
         report()
         return
     if mode == "associate":
         associate()
         return
+    if mode == "prep":
+        prep()
+        return
     pan = PAN()
     if mode == "all":
         baseline(pan)
         rules(pan)
         associate()
-        watch_rule(pan)
-        tag(pan, RED)
         test(pan)
-        untag(pan, RED)
+        watch_rule(pan)
+        tag(pan, ip)
+        test(pan)
+        untag(pan, ip)
         baseline(pan)
         return
     {"baseline": lambda: baseline(pan), "rules": lambda: rules(pan), "watch-rule": lambda: watch_rule(pan),
-     "watch-allow": lambda: watch_allow(pan),
-     "tag": lambda: tag(pan, ip), "untag": lambda: untag(pan, ip), "test": lambda: test(pan),
-     "prep": prep}[mode]()
+     "watch-allow": lambda: watch_allow(pan), "tag": lambda: tag(pan, ip), "untag": lambda: untag(pan, ip),
+     "test": lambda: test(pan)}[mode]()
 
 
 if __name__ == "__main__":

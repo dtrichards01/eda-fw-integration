@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -376,26 +377,53 @@ func panCommitQueued(ctx context.Context, client *http.Client, target Target, ke
 	return err == nil && strings.Contains(body, "<type>Commit</type>")
 }
 
-// panCommitChanges also commits a candidate left by an earlier poll whose
-// commit failed, since that change already reads back as present.
+// panLeftover holds the firewalls whose last commit by this collector failed.
+// Its change already reads back as present, so the next poll retries the
+// commit. Other pending changes, for example an operator's edit in the web
+// UI, are never committed on their own.
+var panLeftover = struct {
+	sync.Mutex
+	urls map[string]bool
+}{urls: map[string]bool{}}
+
 func panCommitChanges(ctx context.Context, client *http.Client, target Target, key string, changed bool) error {
+	panLeftover.Lock()
+	retry := panLeftover.urls[target.URL]
+	panLeftover.Unlock()
+	if !changed && !retry {
+		return nil
+	}
 	if !changed {
 		body, err := panOp(ctx, client, target, key, "<check><pending-changes></pending-changes></check>")
 		if err != nil || xmlText(body, "result") != "yes" {
+			panLeftoverSet(target.URL, false)
 			return nil
 		}
 	}
 	body, err := panCommit(ctx, client, target, key)
 	if err != nil {
+		panLeftoverSet(target.URL, true)
 		return err
 	}
 	if !panSuccess(body) {
+		panLeftoverSet(target.URL, true)
 		return fmt.Errorf("palo alto API commit failed: %s", panDetail(body))
 	}
+	panLeftoverSet(target.URL, false)
 	if job := xmlText(body, "job"); job != "" && target.OnCommit != nil {
 		target.OnCommit(job)
 	}
 	return nil
+}
+
+func panLeftoverSet(url string, failed bool) {
+	panLeftover.Lock()
+	defer panLeftover.Unlock()
+	if failed {
+		panLeftover.urls[url] = true
+	} else {
+		delete(panLeftover.urls, url)
+	}
 }
 
 // CommitJob is one Palo Alto commit job. Status is PEND, ACT or FIN; Result

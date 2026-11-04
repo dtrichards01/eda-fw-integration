@@ -1,0 +1,49 @@
+# Hybrid WATCH demo hosts: the inside colours of VNET fw-pan-inside, all on
+# srl-leaf-1 in VRF fw-pan-inside-vrf (dcgw-fw-vnets.yaml, dcgw-fw-links.yaml).
+#   red-1    10.31.1.10/24  RED    e1-22  the workload that gets watched
+#   red-2    10.31.1.11/24  RED    e1-23  its neighbour, never watched
+#   blue-1   10.31.3.10/24  BLUE   e1-24  web server
+#   green-1  10.31.4.10/24  GREEN  e1-25  web server
+# srl-leaf-1 belongs to the srl-leaf-spine-dcgw lab. It is an ext-container
+# here: this lab only cables to it, and deploy or destroy never touches it.
+# Deploy with the lab running: containerlab deploy -t fw-demo-hosts.clab.yml
+# The hosts have no management network; reach them with
+# docker exec -it fw-demo-<node> bash.
+name: fw-demo
+prefix: __lab-name
+
+topology:
+  defaults:
+    kind: linux
+    image: ghcr.io/hellt/network-multitool
+    network-mode: none
+  nodes:
+    srl-leaf-1:
+      kind: ext-container
+    red-1:
+      labels: {fw-demo-colour: red}
+      exec:
+        - ip addr add 10.31.1.10/24 dev eth1
+        - ip route add 10.0.0.0/8 via 10.31.1.1
+    red-2:
+      labels: {fw-demo-colour: red}
+      exec:
+        - ip addr add 10.31.1.11/24 dev eth1
+        - ip route add 10.0.0.0/8 via 10.31.1.1
+    blue-1:
+      labels: {fw-demo-colour: blue}
+      exec:
+        - ip addr add 10.31.3.10/24 dev eth1
+        - ip route add 10.0.0.0/8 via 10.31.3.1
+        - sh -c "pgrep nginx >/dev/null || nginx"
+    green-1:
+      labels: {fw-demo-colour: green}
+      exec:
+        - ip addr add 10.31.4.10/24 dev eth1
+        - ip route add 10.0.0.0/8 via 10.31.4.1
+        - sh -c "pgrep nginx >/dev/null || nginx"
+  links:
+    - endpoints: ["red-1:eth1", "srl-leaf-1:e1-22"]
+    - endpoints: ["red-2:eth1", "srl-leaf-1:e1-23"]
+    - endpoints: ["blue-1:eth1", "srl-leaf-1:e1-24"]
+    - endpoints: ["green-1:eth1", "srl-leaf-1:e1-25"]

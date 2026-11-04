@@ -1,11 +1,12 @@
 #!/bin/bash
 # Hybrid WATCH demo: bash scripts/fw-demo.sh <mode> [ip]
-#   baseline | rules | associate | watch-rule | tag [ip] | untag [ip] | test | report | all
+#   baseline | rules | associate | watch-rule | tag [ip|host] | untag [ip|host] | watch-allow | test | report | prep | all
+# The hosts are the fw-demo containerlab: bash scripts/fw-demo-hosts.sh deploy
 # Every step the guide does in the PAN or EDA UI, through the PAN XML API and
 # kubectl. See firewall/docs/DEMO-HYBRID-WATCH.md. No secret is printed.
 set -eu
 MODE=${1:-report}
-IP=${2:-10.31.1.10}
+IP=${2:-red-1}
 ROOT=/mnt/c/Users/darrenri/Projects/eda-fw-integration
 KEY=/tmp/k0r4_key_demo
 cp /mnt/c/Users/darrenri/.ssh/id_rsa "$KEY"

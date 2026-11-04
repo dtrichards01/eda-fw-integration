@@ -1,22 +1,22 @@
 # Hybrid WATCH demo: firewall rules, fabric microsegmentation and per-host inspection
 
-A step-by-step guide for `firewall.eda.labs` v1.8.9 on EDA #2, namespace
+A step-by-step guide for `firewall.eda.labs` v1.9.0 on EDA #2, namespace
 `clab-srl-leaf-spine-dcgw`. It starts from an empty Palo Alto rule base.
 Each layer is added on top of the last, and the lab is reset at the end so
 the demo can be run again.
 
 | Layer | Where | What it adds |
 |-------|-------|--------------|
-| 1 | Palo Alto | Address groups, a service and three rules tagged `eda-export-to-gbp` |
+| 1 | Palo Alto | Address groups RED, BLUE, GREEN and four rules tagged `eda-export-to-gbp` |
 | 2 | EDA | AssociationPolicies: where each GroupTag attaches in the fabric |
-| 3 | Data path | The fabric enforces the firewall's rules at the leaf |
+| 3 | Data path | The leaf enforces the firewall's rules between the colours |
 | 4 | Palo Alto | A dynamic address group and a watch rule tagged `eda-watch` |
-| 5 | Palo Alto runtime | Tag one workload IP; EDA steers only that IP through the firewall |
-| 6 | Data path | The watched IP is inspected by the PAN, its neighbour is not |
+| 5 | Palo Alto runtime | Tag one host's IP; EDA steers only that host through the firewall |
+| 6 | Data path | The watched host is inspected by the PAN, its neighbour is not |
 | 7 | Reset | Untag, then return to the baseline with one script |
 
 Allow about 45 minutes with explanations. Most of the time is spent waiting
-for Palo Alto commits, which take 1 to 3 minutes each on this lab PAN.
+for Palo Alto commits, which take 1 to 4 minutes each on this lab PAN.
 
 This is a lab prototype. The product path is the Push Pull Provider in EDA
 26.12.
@@ -27,63 +27,71 @@ The demo does not create these; talk through them as the starting point.
 
 | Piece | State | What it gives the demo |
 |-------|-------|------------------------|
-| Firewall `palo-alto` | Up, Health 100, Policy Report Enabled, Policy Generation Enabled | The collector reads the PAN's committed policy through the XML API every 30 seconds and EDA may build fabric policy from it |
-| Firewall Interfaces `palo-alto-inside`, `palo-alto-outside` | Config State Verified, Default Route None | The PAN's NICs are /30 transit links into the fabric with eBGP to the leaf |
-| VNETs `fw-pan-inside`, `fw-pan-outside` | Up | Two VRFs that share no routes, so inside to outside has to cross the PAN |
+| Firewall `palo-alto` | Up, Health 100, Policy Report Enabled, Policy Generation Enabled | The collector reads the PAN's committed policy and runtime tags through the XML API every 30 seconds, and EDA may build fabric policy from it |
+| Firewall Interfaces `palo-alto-inside`, `palo-alto-outside` | Config State Verified, Default Route None | The PAN's NICs are /30 transit links into the fabric with eBGP to the leaf: inside 10.31.11.2 on srl-leaf-1, outside on srl-leaf-4 |
+| VNET `fw-pan-inside` | Up | One VRF, `fw-pan-inside-vrf`, on srl-leaf-1 with three colour subnets (RED, BLUE, GREEN) and the PAN's inside link |
+| VNET `fw-pan-outside` | Up | A second VRF on srl-leaf-4 that shares no routes with the inside, so inside to outside always crosses the PAN |
 | Firewall Policy Report `palo-alto` | Health OK, Exported 0, Steered 0 | The collector's view of the PAN policy and what EDA derives from it. There is one report per Firewall and no Create button |
 
-The lab layout:
+### Who's who: the hosts
 
-### Who's who: the test hosts
+RED, BLUE and GREEN are **groups**: Palo Alto address groups and EDA GroupTags
+of the same name. Each group is one subnet of VNET `fw-pan-inside`, and the
+test hosts sit in those subnets:
 
-RED, BLUE and host2 are names of **groups** (PAN address groups, and EDA
-GroupTags of the same name). Each group stands for a subnet, and one test
-container sits in each subnet:
+| Host | Container | Address | Group and subnet | srl-leaf-1 port | Role |
+|------|-----------|---------|------------------|-----------------|------|
+| red-1 | `fw-demo-red-1` | 10.31.1.10 | RED 10.31.1.0/24, VLAN `fw-pan-inside` | e1-22 | The workload that gets watched |
+| red-2 | `fw-demo-red-2` | 10.31.1.11 | RED | e1-23 | Its neighbour, never watched |
+| blue-1 | `fw-demo-blue-1` | 10.31.3.10 | BLUE 10.31.3.0/24, VLAN `fw-pan-blue` | e1-24 | Web server (nginx, port 80) |
+| green-1 | `fw-demo-green-1` | 10.31.4.10 | GREEN 10.31.4.0/24, VLAN `fw-pan-green` | e1-25 | Web server (nginx, port 80) |
+| outside | `fw-client-pan-outside` | 10.31.2.10 | VNET `fw-pan-outside` | srl-leaf-4 e1-31 | Web server behind the PAN |
 
-| Group | Subnet and attachment | Container | Test IPs | Role in the demo |
-|-------|-----------------------|-----------|----------|------------------|
-| RED (`eda-red`) | 10.31.1.0/24, IRB on srl-leaf-1, VNET and VLAN `fw-pan-inside` | `fw-client-pan-inside` | **10.31.1.10**, the workload that gets watched; **10.31.1.11**, its neighbour, never watched | The client. Every test starts here |
-| host2 (`eda-host2`) | 10.31.13.0/30, routed on srl-leaf-1 `ethernet-1/32` (RoutedInterface `fw-pan-inside-host2`), same VRF as RED | `fw-client-pan-inside-2` | **10.31.13.2**, nginx on port 80, no SSH server | The server RED talks to inside the VRF |
-| BLUE (`eda-blue`) | 10.31.2.0/24, VNET and VLAN `fw-pan-outside` | `fw-client-pan-outside` | **10.31.2.10**, nginx on port 80 | A server on the other side of the PAN |
+```
+                      srl-leaf-1, VRF fw-pan-inside-vrf
+   red-1   10.31.1.10 ─┐
+   red-2   10.31.1.11 ─┴─ RED   10.31.1.1 ┐
+   blue-1  10.31.3.10 ─── BLUE  10.31.3.1 ├── routed between colours
+   green-1 10.31.4.10 ─── GREEN 10.31.4.1 ┘
+                          PAN inside 10.31.11.2 ── Palo Alto ── outside ── srl-leaf-4 ── outside 10.31.2.10
+```
 
-Both RED IPs are on the same container and interface (`eth1`); 10.31.1.11
-is a secondary address that `baseline` adds. That is how the demo shows one
-IP steered to the firewall while its neighbour in the same subnet, VLAN and
-GroupTag is not. Each test picks the source address with `--interface`, `-s`
-or `-I`.
+- **Colours are separate subnets in one VRF.** Traffic between colours is
+  routed on srl-leaf-1, so the leaf can enforce policy on it and, under
+  watch, policy-route it to the PAN. Traffic inside one subnet (red-1 to
+  red-2) is bridged and can never be steered.
+- **red-1 and red-2 share everything** (subnet, VLAN, GroupTag). That is how
+  the demo shows one host steered to the firewall and its neighbour not.
+- **The outside host is the classic path through the firewall.** It is in
+  another VRF, so the PAN sees that traffic whatever the fabric does.
 
-**They are not in the containerlab topology view.** The three containers
-are plain Docker containers on k0r4, wired to srl-leaf-1 and srl-leaf-4
-with `containerlab tools veth`, so they carry no containerlab labels.
-`client-2`, `client-2-site-1` and the other `client-*` nodes in the clab
-view belong to the DCI lab, and the demo never uses them. To reach a demo
-host, open a shell on k0r4 (nokia@100.124.186.51):
+The four colour hosts are the containerlab lab `fw-demo`
+(`fw-demo-hosts.clab.yml`), separate from the DCI topology. srl-leaf-1 is an
+external container in that lab, so deploying or destroying it only adds or
+removes the four cables. From WSL in the repo root:
 
 ```bash
-docker exec -it fw-client-pan-inside bash      # RED: 10.31.1.10 and 10.31.1.11
-docker exec -it fw-client-pan-inside-2 bash    # host2: 10.31.13.2
-docker exec -it fw-client-pan-outside bash     # BLUE: 10.31.2.10
+bash scripts/fw-demo-hosts.sh status     # state, addresses, gateway ping, ports
+bash scripts/fw-demo-hosts.sh deploy     # create or re-cable the hosts
 ```
 
-Firewall side:
+To open a shell on a host, on k0r4 (nokia@100.124.186.51):
 
-| Item | Value |
-|------|-------|
-| PAN inside | ethernet1/1, zone `inside`, 10.31.11.2 |
-| PAN outside | ethernet1/2, zone `outside` |
-| PAN rules at baseline | `lab-untagged`, `allow-all` |
-
-```
-   RED 10.31.1.10 / .11 ──┐                         ┌── PAN inside 10.31.11.2 ── PAN ── outside ── BLUE 10.31.2.10
-   (fw-client-pan-inside) │ srl-leaf-1               │                                    (fw-client-pan-outside)
-                          ├── VRF fw-pan-inside-vrf ─┘
-   host2 10.31.13.2 ──────┘
-   (fw-client-pan-inside-2)
+```bash
+docker exec -it fw-demo-red-1 bash
 ```
 
-RED and host2 are in the same VRF on the same leaf, so the fabric routes
-between them directly and the PAN never sees that traffic. That is the case
-WATCH is for: the watched IP is sent up to the PAN and back.
+### The policy the demo builds
+
+| From | To | Web (80, 443) | SSH (22) | Anything else |
+|------|----|---------------|----------|---------------|
+| RED | BLUE | allow | deny | not stated |
+| BLUE | GREEN | allow | not stated | not stated |
+| RED | GREEN | deny | deny | deny |
+
+Fabric group-based policy has **no implicit deny**: traffic that no entry
+matches is forwarded. So "not stated" means allowed on the fabric, for
+example ping from RED to BLUE.
 
 ## How to drive it
 
@@ -92,7 +100,7 @@ same thing through the PAN XML API and kubectl. Run the scripts from WSL in
 the repo root:
 
 ```bash
-bash scripts/fw-demo.sh <mode> [ip]
+bash scripts/fw-demo.sh <mode> [ip or host]
 ```
 
 | Mode | Step |
@@ -100,11 +108,11 @@ bash scripts/fw-demo.sh <mode> [ip]
 | `baseline` | Reset to the start (step 0 and step 9) |
 | `rules` | Layer 1, PAN rules |
 | `associate` | Layer 2, AssociationPolicies |
-| `test` | Data path from both RED IPs, PAN sessions, leaf policy routing |
+| `test` | Data path from red-1, red-2 and blue-1, the PAN traffic log, leaf policy routing |
 | `watch-rule` | Layer 4, dynamic group and watch rule |
-| `tag 10.31.1.10` | Layer 5, put the IP under watch (no commit) |
+| `tag red-1` | Layer 5, put red-1 under watch (no commit); an IP works too |
 | `watch-allow` | Optional guard demo |
-| `untag 10.31.1.10` | Release the IP |
+| `untag red-1` | Release red-1 |
 | `report` | Print the report as EDA has it |
 | `all` | Every step in order, ending at baseline |
 
@@ -119,17 +127,27 @@ To watch EDA during the demo, keep these open:
 - A shell on k0r4 for the leaf:
 
   ```bash
-  docker exec "$(docker ps --format '{{.Names}}' | grep 'srl-leaf-1$')" sr_cli -d \
-    "info from running network-instance fw-pan-inside-vrf policy-forwarding"
+  docker exec srl-leaf-1 sr_cli -d "info from running network-instance fw-pan-inside-vrf policy-forwarding"
   ```
 
-## Step 0. Confirm the baseline (2 min)
+**PAN UI and the scripts share one candidate config.** Everything here logs
+in as `admin`, so a commit from the UI also commits whatever a script has
+staged, and the other way round. Don't run a script while you have
+uncommitted edits in the UI. Since v1.9.0 the collector never commits
+someone else's pending edits on its own; it only commits its own interface
+changes, and those carry any pending `admin` edits with them. A dedicated
+API account for the Firewall's Secret avoids that.
+
+## Step 0. Confirm the baseline (3 min)
 
 ```bash
+bash scripts/fw-demo-hosts.sh status
 bash scripts/fw-demo.sh baseline
+bash scripts/fw-demo.sh test
 ```
 
-Expected end of the output:
+`status` should show the four hosts running, each with 0% loss to its
+gateway, and e1-22 to e1-25 up. `baseline` ends with:
 
 ```
   PAN rules left: lab-untagged, allow-all
@@ -138,19 +156,28 @@ Expected end of the output:
   srl-leaf-1 policy-forwarding: none
 ```
 
-`baseline` also makes sure the test hosts are ready: it adds 10.31.1.11 to
-`fw-client-pan-inside` and starts nginx on host2 and BLUE.
-
-Run `test` once now to set the reference. Without any policy every flow
-works, and SSH to host2 is **refused by host** (host2 answers with a reset;
-no SSH server runs there). That matters in layer 3, where the same probe
-becomes **dropped**.
+`test` sets the reference. With no policy, every host reaches every other
+one, and SSH to blue-1 is **refused by host** (blue-1 answers with a reset;
+no SSH server runs there):
 
 ```
-  10.31.1.10 -> host2 10.31.13.2: http 200, ssh refused by host, ping 0% loss
-  10.31.1.11 -> host2 10.31.13.2: http 200, ssh refused by host, ping 0% loss
-  10.31.1.10 -> BLUE 10.31.2.10: http 200, ping 0% loss (through the PAN, inside to outside)
+  red-1   10.31.1.10 -> blue-1  10.31.3.10 http 200, ssh refused by host, ping 0% loss
+  red-1   10.31.1.10 -> green-1 10.31.4.10 http 200, ping 0% loss
+  red-1   10.31.1.10 -> outside 10.31.2.10 http 200, ping 0% loss
+  red-2   10.31.1.11 -> blue-1  10.31.3.10 http 200, ssh refused by host, ping 0% loss
+  red-2   10.31.1.11 -> green-1 10.31.4.10 http 200, ping 0% loss
+  red-2   10.31.1.11 -> outside 10.31.2.10 http 200, ping 0% loss
+  blue-1  10.31.3.10 -> green-1 10.31.4.10 http 200, ping 0% loss
+  PAN traffic log from red-1 10.31.1.10:
+    -> outside 10.31.2.10    app ping            allow rule allow-all
+    -> outside 10.31.2.10:80 app web-browsing    allow rule allow-all
+  PAN traffic log from red-2 10.31.1.11:
+    -> outside 10.31.2.10    app ping            allow rule allow-all
+    -> outside 10.31.2.10:80 app web-browsing    allow rule allow-all
 ```
+
+**Point at the traffic log.** The PAN only sees the traffic to the outside
+host. Everything between the colours stays on srl-leaf-1.
 
 ## Step 1. Layer the firewall rules on the PAN (6 min)
 
@@ -165,23 +192,25 @@ In the PAN web UI (https://100.124.186.51:8444), vsys1:
    | Name | Type | Value |
    |------|------|-------|
    | `eda-red-subnet` | IP Netmask | 10.31.1.0/24 |
-   | `eda-blue-subnet` | IP Netmask | 10.31.2.0/24 |
-   | `eda-host2-subnet` | IP Netmask | 10.31.13.0/30 |
+   | `eda-blue-subnet` | IP Netmask | 10.31.3.0/24 |
+   | `eda-green-subnet` | IP Netmask | 10.31.4.0/24 |
 
 3. **Objects, Address Groups.** Add three static groups, one member each:
-   `eda-red` (`eda-red-subnet`), `eda-blue` (`eda-blue-subnet`), `eda-host2`
-   (`eda-host2-subnet`). Group names must be lower case: EDA derives a
+   `eda-red` (`eda-red-subnet`), `eda-blue` (`eda-blue-subnet`), `eda-green`
+   (`eda-green-subnet`). Group names must be lower case: EDA derives a
    GroupTag of the same name from each.
 4. **Objects, Services.** Add `eda-tcp-web`, TCP, destination ports `80,443`,
    and `eda-tcp-ssh`, TCP, destination port `22`.
-5. **Policies, Security.** Add three rules, each with tag `eda-export-to-gbp`,
-   application any, and Log at Session End. Move them above `lab-untagged`:
+5. **Policies, Security.** Add four rules, each zone `inside` to `inside`,
+   tag `eda-export-to-gbp`, application any, and Log at Session End. Move
+   them above `lab-untagged`:
 
-   | Name | From | To | Source | Destination | Service | Action |
-   |------|------|----|--------|-------------|---------|--------|
-   | `EDA-RED-to-BLUE-WEB` | inside | outside | `eda-red` | `eda-blue` | `eda-tcp-web` | Allow |
-   | `EDA-RED-to-HOST2-WEB` | inside | inside | `eda-red` | `eda-host2` | `eda-tcp-web` | Allow |
-   | `EDA-RED-to-HOST2-SSH` | inside | inside | `eda-red` | `eda-host2` | `eda-tcp-ssh` | Deny |
+   | Name | Source | Destination | Service | Action |
+   |------|--------|-------------|---------|--------|
+   | `EDA-RED-to-BLUE-WEB` | `eda-red` | `eda-blue` | `eda-tcp-web` | Allow |
+   | `EDA-RED-to-BLUE-SSH` | `eda-red` | `eda-blue` | `eda-tcp-ssh` | Deny |
+   | `EDA-BLUE-to-GREEN-WEB` | `eda-blue` | `eda-green` | `eda-tcp-web` | Allow |
+   | `EDA-RED-to-GREEN-DENY` | `eda-red` | `eda-green` | any | Deny |
 
 6. **Commit.**
 
@@ -190,21 +219,26 @@ Script: `bash scripts/fw-demo.sh rules`.
 **What EDA shows** within about 30 seconds of the commit finishing, on
 report `palo-alto`:
 
-- the new Firewall Config Version, and Exported 3;
-- Groups `eda-red`, `eda-blue`, `eda-host2`, each **UNRESOLVED** with
-  `GROUPTAG_NOT_ASSOCIATED`. EDA created the GroupTags but they are not
-  attached to anything yet;
-- Translated 0. No fabric policy exists yet.
+```
+  report: health OK, config version 41, generation Enabled, exported 4, steered 0
+   group eda-red    UNRESOLVED   GROUPTAG_NOT_ASSOCIATED: eda-red
+   group eda-blue   UNRESOLVED   GROUPTAG_NOT_ASSOCIATED: eda-blue
+   group eda-green  UNRESOLVED   GROUPTAG_NOT_ASSOCIATED: eda-green
+```
 
-**Why the deny is SSH only.** A natural first try is "allow web, then deny
-everything else" between RED and host2. EDA refuses that rule with
-`PRECEDENCE_AMBIGUOUS: EDA-RED-to-HOST2-WEB`. Fabric group-based policy has
-no rule order: an Accept for port 80 and a Drop for everything would both
-match port 80, and the leaf would not know which one wins. EDA only
-translates rules whose meaning survives without order, so the deny names
-the service it blocks. This is also why the fabric has no "default deny"
-here: GBP has no implicit deny, and traffic that no entry matches is
-forwarded.
+- Exported 4: the four tagged rules. `lab-untagged` and `allow-all` are not
+  tagged, so EDA ignores them.
+- EDA created GroupTags `eda-red`, `eda-blue` and `eda-green`, but they are
+  not attached to anything yet, so each rule waits with
+  `GROUPTAG_NOT_ASSOCIATED`. No fabric policy exists yet.
+
+**Why the RED to BLUE deny names a service.** A natural first try is "allow
+web, then deny everything else" between RED and BLUE. EDA refuses that rule
+with `PRECEDENCE_AMBIGUOUS`. Fabric group-based policy has no rule order: an
+Accept for port 80 and a Drop for everything would both match port 80, and
+the leaf would not know which wins. EDA only translates rules whose meaning
+survives without order. RED to GREEN can be a full deny because nothing else
+covers that pair.
 
 ## Step 2. Attach the GroupTags in the fabric (4 min)
 
@@ -214,35 +248,34 @@ each group lives in the fabric. EDA never guesses attachments from IPs.
 In the EDA UI, **Microsegmentation, Association Policies**, create three
 policies in namespace `clab-srl-leaf-spine-dcgw`:
 
-| Name | GroupTag | Target |
-|------|----------|--------|
-| `eda-red` | `eda-red` | VLAN `fw-pan-inside` |
-| `eda-blue` | `eda-blue` | VLAN `fw-pan-outside` |
-| `eda-host2` | `eda-host2` | Routed interface `fw-pan-inside-host2` |
+| Name | GroupTag | Target VLAN |
+|------|----------|-------------|
+| `eda-red` | `eda-red` | `fw-pan-inside` |
+| `eda-blue` | `eda-blue` | `fw-pan-blue` |
+| `eda-green` | `eda-green` | `fw-pan-green` |
 
 The same YAML is in
 [`examples/08-demo-associations.yaml`](../examples/08-demo-associations.yaml).
 
 Script: `bash scripts/fw-demo.sh associate`.
 
-**What EDA shows** in 1 to 2 minutes:
+**What EDA shows** in about a minute: the groups turn **RESOLVED**,
+Translated becomes 4, and Derived, Policy lists six entries, now in the
+read-only MicroSegmentationPolicy **`fw-palo-alto`**:
 
-- the three groups turn **RESOLVED** and Translated becomes 3;
-- Derived, Policy lists five entries, now in the read-only
-  MicroSegmentationPolicy **`fw-palo-alto`**:
-
-  ```
-  EDA-RED-to-BLUE-WEB    eda-red -> eda-blue  TCP 80  Accept
-  EDA-RED-to-BLUE-WEB    eda-red -> eda-blue  TCP 443 Accept
-  EDA-RED-to-HOST2-WEB   eda-red -> eda-host2 TCP 80  Accept
-  EDA-RED-to-HOST2-WEB   eda-red -> eda-host2 TCP 443 Accept
-  EDA-RED-to-HOST2-SSH   eda-red -> eda-host2 TCP 22  Drop
-  ```
+```
+   entry EDA-RED-to-BLUE-WEB    eda-red -> eda-blue TCP 80 Accept
+   entry EDA-RED-to-BLUE-WEB    eda-red -> eda-blue TCP 443 Accept
+   entry EDA-RED-to-BLUE-SSH    eda-red -> eda-blue TCP 22 Drop
+   entry EDA-BLUE-to-GREEN-WEB  eda-blue -> eda-green TCP 80 Accept
+   entry EDA-BLUE-to-GREEN-WEB  eda-blue -> eda-green TCP 443 Accept
+   entry EDA-RED-to-GREEN-DENY  eda-red -> eda-green any  Drop
+```
 
 Open `fw-palo-alto` and show that it cannot be edited: the report owns it,
 and the next PAN change rewrites it.
 
-## Step 3. Test the data path: the fabric enforces the firewall's policy (3 min)
+## Step 3. Test: the leaf enforces the firewall's policy (3 min)
 
 **Message:** the leaf now applies the security team's rules next to the
 workload, for traffic the firewall never sees.
@@ -252,38 +285,43 @@ bash scripts/fw-demo.sh test
 ```
 
 ```
-  10.31.1.10 -> host2 10.31.13.2: http 200, ssh dropped, ping 0% loss
-  10.31.1.11 -> host2 10.31.13.2: http 200, ssh dropped, ping 0% loss
-  10.31.1.10 -> BLUE 10.31.2.10: http 200, ping 0% loss (through the PAN, inside to outside)
-  PAN sessions to host2: none
-  srl-leaf-1 policy-forwarding: none
+  red-1   10.31.1.10 -> blue-1  10.31.3.10 http 200, ssh dropped, ping 0% loss
+  red-1   10.31.1.10 -> green-1 10.31.4.10 http 000, ping 100% loss
+  red-1   10.31.1.10 -> outside 10.31.2.10 http 200, ping 0% loss
+  red-2   10.31.1.11 -> blue-1  10.31.3.10 http 200, ssh dropped, ping 0% loss
+  red-2   10.31.1.11 -> green-1 10.31.4.10 http 000, ping 100% loss
+  red-2   10.31.1.11 -> outside 10.31.2.10 http 200, ping 0% loss
+  blue-1  10.31.3.10 -> green-1 10.31.4.10 http 200, ping 0% loss
+  PAN traffic log from red-1 10.31.1.10:
+    -> outside 10.31.2.10    app ping            allow rule allow-all
+    -> outside 10.31.2.10:80 app web-browsing    allow rule allow-all
 ```
 
 | Flow | Result | Enforced by |
 |------|--------|-------------|
-| RED to host2, HTTP | 200 | Fabric Accept on srl-leaf-1; routed directly in the VRF |
-| RED to host2, SSH | dropped (was refused at baseline) | Fabric Drop on srl-leaf-1, from `EDA-RED-to-HOST2-SSH` |
-| RED to host2, ping | works | No entry matches; GBP has no implicit deny |
-| RED to BLUE | works | Different VRFs, so it crosses the PAN, which applies its own rules |
-| PAN sessions to host2 | none | The PAN never sees RED to host2 |
+| RED to BLUE, web | 200 | Fabric Accept on srl-leaf-1, routed directly |
+| RED to BLUE, SSH | **dropped** (refused at baseline) | Fabric Drop, from `EDA-RED-to-BLUE-SSH` |
+| RED to BLUE, ping | works | No entry matches; no implicit deny |
+| RED to GREEN, anything | **dropped** | Fabric Drop, from `EDA-RED-to-GREEN-DENY` |
+| BLUE to GREEN, web | 200 | Fabric Accept |
+| RED to outside | works, through the PAN | Different VRF; the PAN's `allow-all` |
+
+The PAN traffic log still shows only the outside traffic: every drop above
+happened on the leaf, next to the workload.
 
 By hand, from k0r4:
 
 ```bash
-docker exec fw-client-pan-inside curl -s -o /dev/null -w '%{http_code}\n' --interface 10.31.1.10 http://10.31.13.2/
-docker exec fw-client-pan-inside nc -z -w 3 -s 10.31.1.10 10.31.13.2 22; echo $?
-docker exec fw-client-pan-inside ping -c 3 -I 10.31.1.10 10.31.13.2
+docker exec fw-demo-red-1 curl -s -o /dev/null -w '%{http_code}\n' http://10.31.3.10/
+docker exec fw-demo-red-1 nc -z -w 3 10.31.3.10 22; echo $?
+docker exec fw-demo-red-1 ping -c 3 10.31.4.10
 ```
-
-The leaf finds the source GroupTag from its MAC table for a local host (or a
-longest-prefix lookup) and enforces on the sending leaf.
 
 ## Step 4. Arm the watch on the PAN (5 min)
 
 **Message:** now a security event. The SOC wants a suspicious workload's
-traffic inspected by the firewall, even to its neighbours in the same VRF.
-The firewall rule defines the scope once; which workloads are watched is
-decided at runtime.
+traffic to its neighbours inspected by the firewall. The rule defines the
+scope once; which workloads are watched is decided at runtime.
 
 In the PAN web UI:
 
@@ -291,34 +329,34 @@ In the PAN web UI:
    `eda-security-watch` (the runtime tag the SOC puts on an IP).
 2. **Objects, Address Groups.** Add `eda-watched`, type **Dynamic**, match
    `'eda-security-watch'`.
-3. **Policies, Security.** Add `EDA-WATCH-HOST2`, tag `eda-watch`:
+3. **Policies, Security.** Add `EDA-WATCH-RED`, tag `eda-watch`:
 
    | From | To | Source | Destination | Application | Service | Action |
    |------|----|--------|-------------|-------------|---------|--------|
-   | inside | inside | `eda-watched` | `eda-host2` | any | any | Deny |
+   | inside | inside | `eda-watched` | `eda-blue`, `eda-green` | any | any | Deny |
 
-   Place it after the three exported rules and above `lab-untagged`.
+   Place it after the four exported rules and above `lab-untagged`.
 4. **Commit.**
 
 Script: `bash scripts/fw-demo.sh watch-rule`.
 
-**Read the rule order out loud.** A watched workload's traffic arriving at the
-PAN meets the exported rules first: web to host2 is allowed and SSH is
-denied, exactly as the fabric would. Everything else hits
-`EDA-WATCH-HOST2` and is denied. Under watch, the workload keeps what policy
-allows it and loses everything else.
+**Read the rule order out loud.** A watched workload's traffic arriving at
+the PAN meets the exported rules first, so it gets exactly what the policy
+allows: web to BLUE yes, SSH to BLUE no, nothing to GREEN. Everything else
+falls to `EDA-WATCH-RED` and is denied. Under watch, the workload keeps what
+the policy allows and loses the "not stated" traffic, such as ping.
 
 **What EDA shows** within about 30 seconds of the commit:
 
 ```
-   steer EDA-WATCH-HOST2  ARMED    - -> -
+   steer EDA-WATCH-RED  ARMED    - -> -
          NO_MEMBERS: dynamic group eda-watched has no members; tag an IP to steer it
 ```
 
 **ARMED** means the rule is understood and ready, but nobody is watched, so
 nothing is steered. The leaf has no policy routing.
 
-## Step 5. Put one workload under watch (3 min)
+## Step 5. Put red-1 under watch (3 min)
 
 **Message:** no commit, no change in EDA. One runtime tag on one IP.
 
@@ -332,7 +370,7 @@ curl -sk -X POST https://100.124.186.51:8444/api/ \
   --data-urlencode 'cmd=<uid-message><version>2.0</version><type>update</type><payload><register><entry ip="10.31.1.10"><tag><member>eda-security-watch</member></tag></entry></register></payload></uid-message>'
 ```
 
-Script: `bash scripts/fw-demo.sh tag 10.31.1.10`.
+Script: `bash scripts/fw-demo.sh tag red-1`.
 
 Show it in the PAN UI: **Objects, Address Groups**, `eda-watched`, click
 **more...** in the Addresses column. It lists 10.31.1.10.
@@ -340,27 +378,22 @@ Show it in the PAN UI: **Objects, Address Groups**, `eda-watched`, click
 **What EDA shows** in under a minute:
 
 ```
-   steer EDA-WATCH-HOST2  STEERED  10.31.1.10/32 -> 10.31.13.0/30 via 10.31.11.2
+  report: ... exported 4, steered 2
+   steer EDA-WATCH-RED  STEERED  10.31.1.10/32 -> 10.31.3.0/24 via 10.31.11.2
+   steer EDA-WATCH-RED  STEERED  10.31.1.10/32 -> 10.31.4.0/24 via 10.31.11.2
+  srl-leaf-1 policy-forwarding: fw-steer-irb0-17, fw-steer-irb0-18, fw-steer-irb0-7 (10.31.1.10/32 10.31.3.0/24 10.31.4.0/24)
 ```
 
-- Steered 1. The source is the host, `10.31.1.10/32`, inside its Fabric
-  Subnet 10.31.1.0/24. 10.31.1.11 is in the same subnet and is not steered.
-- No warnings. The collector checked that the PAN holds the watched traffic
-  in line with the fabric policy (see step 7).
+- Two rows, one per destination group. The source is the host,
+  `10.31.1.10/32`, inside its Fabric Subnet 10.31.1.0/24. red-2 is in the
+  same subnet and is not steered.
+- No warnings: the collector checked that the PAN holds the watched traffic
+  to the exported policy (see step 7).
 - EDA committed derived Configlet `fw-steer-palo-alto-srl-leaf-1` by itself.
-
-On srl-leaf-1:
-
-```
-srl-leaf-1 policy-forwarding: fw-steer-ethernet-1-32-4097, fw-steer-irb0-7 (10.31.1.10/32 10.31.13.0/30)
-```
-
-- `fw-steer-irb0-7` on RED's IRB matches source 10.31.1.10/32 to
-  10.31.13.0/30 and sends it to next-hop group `fw-steer-palo-alto`
-  (10.31.11.2).
-- `fw-steer-ethernet-1-32-4097` on host2's port matches the return traffic,
-  10.31.13.0/30 to 10.31.1.10/32, so the PAN sees both directions of the
-  session.
+  On srl-leaf-1 it is three forwarding policies: one on RED's IRB for red-1's
+  traffic out, and one on each of BLUE's and GREEN's IRBs for the return
+  traffic to red-1, so the PAN sees both directions. The IRB numbers
+  (`irb0-17`, `irb0-18`) are allocated by EDA and can differ.
 
 ## Step 6. Test the watched data path (4 min)
 
@@ -369,47 +402,68 @@ bash scripts/fw-demo.sh test
 ```
 
 ```
-  10.31.1.10 -> host2 10.31.13.2: http 200, ssh dropped, ping 100% loss
-  10.31.1.11 -> host2 10.31.13.2: http 200, ssh dropped, ping 0% loss
-  10.31.1.10 -> BLUE 10.31.2.10: http 200, ping 0% loss (through the PAN, inside to outside)
-  PAN session 10.31.1.10 -> 10.31.13.2:80 app web-browsing rule EDA-RED-to-HOST2-WEB zone inside -> inside
+  red-1   10.31.1.10 -> blue-1  10.31.3.10 http 200, ssh dropped, ping 100% loss
+  red-1   10.31.1.10 -> green-1 10.31.4.10 http 000, ping 100% loss
+  red-1   10.31.1.10 -> outside 10.31.2.10 http 200, ping 0% loss
+  red-2   10.31.1.11 -> blue-1  10.31.3.10 http 200, ssh dropped, ping 0% loss
+  red-2   10.31.1.11 -> green-1 10.31.4.10 http 000, ping 100% loss
+  red-2   10.31.1.11 -> outside 10.31.2.10 http 200, ping 0% loss
+  blue-1  10.31.3.10 -> green-1 10.31.4.10 http 200, ping 0% loss
+  PAN traffic log from red-1 10.31.1.10:
+    -> outside 10.31.2.10    app ping            allow rule allow-all
+    -> outside 10.31.2.10:80 app web-browsing    allow rule allow-all
+    -> blue-1  10.31.3.10    app ping            deny  rule EDA-WATCH-RED
+    -> blue-1  10.31.3.10:22 app not-applicable  deny  rule EDA-RED-to-BLUE-SSH
+    -> blue-1  10.31.3.10:80 app web-browsing    allow rule EDA-RED-to-BLUE-WEB
+    -> green-1 10.31.4.10    app ping            deny  rule EDA-RED-to-GREEN-DENY
+    -> green-1 10.31.4.10:80 app not-applicable  deny  rule EDA-RED-to-GREEN-DENY
+  PAN traffic log from red-2 10.31.1.11:
+    -> outside 10.31.2.10    app ping            allow rule allow-all
+    -> outside 10.31.2.10:80 app web-browsing    allow rule allow-all
 ```
 
-| From | HTTP | SSH | Ping | Path |
-|------|------|-----|------|------|
-| 10.31.1.10, watched | 200, inspected | dropped by the fabric | **denied by the PAN** | leaf, PAN, leaf, host2 |
-| 10.31.1.11, not watched | 200 | dropped by the fabric | works | leaf, host2 |
+The same in the PAN UI: **Monitor, Traffic**, filter
+`( addr.src in 10.31.1.10 )`.
 
-Walk through each line:
+| From | To BLUE: web | SSH | ping | To GREEN | Who decides |
+|------|--------------|-----|------|----------|-------------|
+| red-1, watched | 200, **inspected** (App-ID web-browsing) | denied by the PAN | **denied by the PAN** | denied by the PAN | The Palo Alto, every packet |
+| red-2, not watched | 200 | dropped by the leaf | works | dropped by the leaf | The leaf, as in step 3 |
 
-- **HTTP still works for the watched host, and now the PAN sees it.** In the
-  PAN UI, **Monitor, Traffic**, filter `( addr.dst in 10.31.13.2 )`: 10.31.1.10
-  to 10.31.13.2:80, inside to inside, rule `EDA-RED-to-HOST2-WEB`, App-ID
-  `web-browsing`. Threat, URL and file profiles on that rule now apply.
-- **Ping is now denied** for 10.31.1.10 only: rule `EDA-WATCH-HOST2`, the deny
-  that ends the watch scope.
-- **SSH is still dropped by the fabric.** Policy routing happens after the GBP
-  check on the leaf, so a watched host never gets more than the fabric
-  allows. WATCH is EDA authorisation first, then PAN inspection.
-- **The neighbour is untouched.** 10.31.1.11 shares the subnet, the VLAN and
-  the GroupTag, and still goes direct.
-- **RED to BLUE** already crossed the PAN between VRFs and is unchanged.
+Walk through it:
+
+- **The PAN now sees all of red-1's traffic to BLUE and GREEN,** and decides
+  it with the same rules the fabric enforces for red-2: web allowed by
+  `EDA-RED-to-BLUE-WEB`, SSH denied by `EDA-RED-to-BLUE-SSH`, GREEN denied by
+  `EDA-RED-to-GREEN-DENY`. Threat, URL and file profiles on those rules now
+  apply to red-1.
+- **Ping to BLUE is now denied** for red-1 only, by `EDA-WATCH-RED`, the deny
+  that ends the watch scope. The fabric allowed it ("not stated").
+- **The neighbour is untouched.** red-2 shares the subnet, VLAN and GroupTag
+  and still goes direct; the PAN log shows none of its inside traffic.
+- **Steered traffic bypasses the leaf's drops.** The leaf sends red-1's
+  packets to the PAN before its group-based Drop entries apply, so for a
+  watched host the PAN is the enforcement point. That is why the rule order
+  on the PAN matters, and why the collector checks it (step 7).
+- **The outside path is unchanged:** it always crossed the PAN.
 
 ## Step 7 (optional). The guard: a watch rule that lets traffic through (6 min)
 
 **Message:** steering a host to the firewall is only safe if the firewall
 holds it to the same policy. The collector checks this on every poll.
 
-Change `EDA-WATCH-HOST2` to **Allow** and commit, or run
-`bash scripts/fw-demo.sh watch-allow`. The steering row keeps working and
-gains a warning:
+Change `EDA-WATCH-RED` to **Allow** and commit, or run
+`bash scripts/fw-demo.sh watch-allow`. The steering keeps working, and the
+RED to BLUE row gains a warning:
 
 ```
-   steer EDA-WATCH-HOST2  STEERED  10.31.1.10/32 -> 10.31.13.0/30 via 10.31.11.2
-         WATCH_FALLTHROUGH_ALLOW: rule EDA-WATCH-HOST2 allows all remaining traffic from 10.31.1.10/32 to 10.31.13.0/30
+   steer EDA-WATCH-RED  STEERED  10.31.1.10/32 -> 10.31.3.0/24 via 10.31.11.2
+         WATCH_FALLTHROUGH_ALLOW: rule EDA-WATCH-RED allows all remaining traffic from 10.31.1.10/32 to 10.31.3.0/24
+   steer EDA-WATCH-RED  STEERED  10.31.1.10/32 -> 10.31.4.0/24 via 10.31.11.2
 ```
 
-The three warnings:
+The RED to GREEN row has no warning: `EDA-RED-to-GREEN-DENY` comes first and
+denies everything there. The three warnings:
 
 | Warning | Meaning |
 |---------|---------|
@@ -420,7 +474,7 @@ The three warnings:
 Zones are not part of the check. Put it back to Deny and commit, or run
 `bash scripts/fw-demo.sh watch-rule`; the warning clears.
 
-## Step 8. Release the workload (2 min)
+## Step 8. Release red-1 (2 min)
 
 The SOC removes the runtime tag, again with no commit:
 
@@ -430,11 +484,11 @@ curl -sk -X POST https://100.124.186.51:8444/api/ \
   --data-urlencode 'cmd=<uid-message><version>2.0</version><type>update</type><payload><unregister><entry ip="10.31.1.10"><tag><member>eda-security-watch</member></tag></entry></unregister></payload></uid-message>'
 ```
 
-Script: `bash scripts/fw-demo.sh untag 10.31.1.10`.
+Script: `bash scripts/fw-demo.sh untag red-1`.
 
 In under a minute the row goes back to **ARMED**, Steered 0, the Configlet
-and both leaf policies are removed, and `test` shows 10.31.1.10 back on the
-direct path with ping working.
+and the three leaf policies are removed, and `test` shows red-1 back on the
+leaf: ping to BLUE works, and the PAN log shows only its outside traffic.
 
 ## Step 9. Back to the baseline
 
@@ -444,18 +498,18 @@ bash scripts/fw-demo.sh baseline
 
 About 5 minutes. In order, it:
 
-1. deletes AssociationPolicies `eda-red`, `eda-blue` and `eda-host2`, and waits
-   until `fw-palo-alto` has no entries. This has to come first: EDA refuses to
-   delete a GroupTag an AssociationPolicy still uses;
-2. unregisters every runtime-tagged IP on the PAN;
-3. deletes the demo rules, groups, addresses, services and tags (and older
-   fixture objects from earlier labs), keeps `lab-untagged` and `allow-all`,
-   and commits;
-4. waits for Exported 0 and Steered 0, and checks that srl-leaf-1 has no
+1. checks the hosts are up and the web servers listen;
+2. deletes AssociationPolicies `eda-red`, `eda-blue` and `eda-green`, and
+   waits until `fw-palo-alto` has no entries. This has to come first: EDA
+   refuses to delete a GroupTag an AssociationPolicy still uses;
+3. unregisters every runtime-tagged IP on the PAN;
+4. deletes the demo rules, groups, addresses, services and tags (and older
+   demo objects), keeps `lab-untagged` and `allow-all`, and commits;
+5. waits for Exported 0 and Steered 0, and checks that srl-leaf-1 has no
    policy routing.
 
-The demo can then be run again from step 1. `bash scripts/fw-demo.sh all` runs
-every step end to end and finishes at the baseline.
+The demo can then be run again from step 1. `bash scripts/fw-demo.sh all`
+runs every step end to end and finishes at the baseline.
 
 ## How the redirection works
 
@@ -465,8 +519,8 @@ every step end to end and finishes at the baseline.
 2. For each enabled rule tagged `eda-watch`, it resolves the source and
    destination into prefixes. A static group gives its subnets or hosts; a
    dynamic group gives each registered IP as a `/32`. Each prefix must sit
-   inside a fabric subnet (an IRB or routed interface) in the same router
-   as the PAN's interface.
+   inside a fabric subnet (an IRB or routed interface) in the same router as
+   the PAN's interface.
 3. It writes one row per source and destination pair to the report under
    Derived, Steering, with a state and reasons: **STEERED**, **ARMED** (a
    dynamic group with no members) or **REFUSED**. The rows are part of the
@@ -478,30 +532,31 @@ every step end to end and finishes at the baseline.
    directions.
 5. The PAN routes the inspected traffic back into the same VRF (a hairpin
    inside to inside). The leaf has no policy on the PAN-facing link, so the
-   traffic is not steered again.
+   traffic is not steered again, and it learns the colour subnets from the
+   leaf by eBGP.
 
 Why policy routing: the IXR-D2L has no ACL redirect action, and on SR Linux
 26.7 a plain next-hop action drops traffic, so a next-hop group is used.
 
 ## Limits to say out loud
 
-- **Routed traffic only.** The watched host and its destination must be in
-  different subnets on the same router. Traffic inside one subnet is bridged
-  in a MAC-VRF, which cannot be policy routed. A watched IP whose destination
-  is its own subnet is REFUSED with `SAME_SUBNET`.
+- **Routed traffic only.** A watched host's destination must be another
+  subnet on the same router. Traffic inside one subnet (red-1 to red-2) is
+  bridged in a MAC-VRF, which cannot be policy routed; such a pair is
+  REFUSED with `SAME_SUBNET`.
 - **One router.** Both subnets and a PAN interface must be in the same VRF;
   otherwise the row is REFUSED (`DIFFERENT_ROUTERS`,
   `NO_FIREWALL_INTERFACE`). Inter-VRF traffic already crosses the PAN.
 - **Fabric subnets only.** A prefix outside every fabric subnet is REFUSED
   with `NOT_IN_FABRIC_SUBNET`.
-- **No order in GBP.** Exported rules must not overlap with a different
-  action (`PRECEDENCE_AMBIGUOUS`). Name the service you deny.
-- **The GroupTag stops at the firewall.** After the PAN hop the leaf
-  classifies the traffic again by its source. Here the source is still RED,
-  so the same entries apply.
-- **WATCH is inspection, not containment.** The workload keeps what the policy
-  allows. Fabric quarantine (QUARANTINED and ISOLATED) is designed but not
-  built; see [DEMO.md](DEMO.md), part 7.
+- **No order in GBP, no implicit deny.** Exported rules must not overlap with
+  a different action (`PRECEDENCE_AMBIGUOUS`). Name the service you deny.
+- **For a watched host, the PAN enforces.** Its steered traffic is not
+  dropped by the leaf first, so the PAN must hold it to the same policy. The
+  collector warns when it does not; a warning does not stop the steering.
+- **WATCH is inspection, not containment.** The workload keeps what the
+  policy allows. Fabric quarantine (QUARANTINED and ISOLATED) is designed but
+  not built; see [DEMO.md](DEMO.md), part 7.
 - **Prototype mechanism.** The steering is a Configlet. The product path is
   the Push Pull Provider in EDA 26.12.
 
@@ -509,20 +564,23 @@ Why policy routing: the IXR-D2L has no ACL redirect action, and on SR Linux
 
 | Step | Time |
 |------|------|
-| PAN commit, then EDA reflects it | 2 to 4 min |
-| AssociationPolicies to policy built | 1 to 2 min |
+| PAN commit, then EDA reflects it | 2 to 5 min |
+| AssociationPolicies to policy built | about 1 min |
 | Tag or untag an IP to the leaf changing | under 1 min |
-| Baseline | about 5 min |
+| `test` (waits for the PAN traffic log) | about 2 min |
+| Baseline | 5 to 8 min |
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 |---------|---------------|
-| A group stays UNRESOLVED `GROUPTAG_NOT_ASSOCIATED` | Its AssociationPolicy is missing or names a different VLAN or interface |
+| `baseline` says hosts not running | Run `bash scripts/fw-demo-hosts.sh deploy`. A host container restart loses its cable; deploy re-creates it |
+| A group stays UNRESOLVED `GROUPTAG_NOT_ASSOCIATED` | Its AssociationPolicy is missing or names a different VLAN |
 | A rule is UNSUPPORTED `PRECEDENCE_AMBIGUOUS` | An earlier exported rule overlaps it with a different action. Narrow the service |
 | A group is `GROUP_NAME_NOT_LOWERCASE` | Rename the PAN group in lower case |
 | The steer row is ARMED after tagging | The tag name differs from the dynamic group's match, or the collector has not polled yet (30 s) |
 | The steer row is REFUSED | Read its reason; see Limits |
+| A UI edit went live before you committed | A script or the collector committed as `admin` at the same time; see "How to drive it" |
 | Report Generation is Rejected | A derived transaction failed. GroupTags are kept, so the fabric policy keeps working. Untag, fix the cause, and the next change retries |
 | `baseline` fails deleting a group | An AssociationPolicy still uses its GroupTag; the script deletes them first, so rerun it |
-| HTTP from 10.31.1.11 fails | The secondary IP was lost when the container restarted. `baseline` adds it again |
+| `test` shows no PAN traffic log | The PAN writes logs up to a minute late; the script waits up to two minutes. Rerun `test` |

@@ -136,7 +136,7 @@ func TestPaloAltoWaitsForAQueuedCommit(t *testing.T) {
 	}
 }
 
-func TestPaloAltoCommitsALeftoverCandidate(t *testing.T) {
+func TestPaloAltoLeavesSomeoneElsesPendingChanges(t *testing.T) {
 	commits := 0
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -160,8 +160,47 @@ func TestPaloAltoCommitsALeftoverCandidate(t *testing.T) {
 	err := Apply(context.Background(), Target{
 		Vendor: "paloalto", URL: srv.URL, Username: "admin", Password: "secret", Insecure: true,
 	}, []Desired{{Name: "ethernet1/1", Address: "10.31.11.2/30", Enabled: true}})
-	if err != nil || commits != 1 {
-		t.Fatalf("err %v commits %d", err, commits)
+	if err != nil || commits != 0 {
+		t.Fatalf("an operator's uncommitted edit was committed: err %v commits %d", err, commits)
+	}
+}
+
+func TestPaloAltoRetriesItsOwnFailedCommit(t *testing.T) {
+	commits, fail := 0, true
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch q.Get("type") {
+		case "keygen":
+			_, _ = io.WriteString(w, `<response status="success"><result><key>abc</key></result></response>`)
+		case "op":
+			if strings.Contains(q.Get("cmd"), "pending-changes") {
+				_, _ = io.WriteString(w, `<response status="success"><result>yes</result></response>`)
+				return
+			}
+			_, _ = io.WriteString(w, `<response status="success"><result/></response>`)
+		case "config":
+			_, _ = io.WriteString(w, `<response status="success"><result/></response>`)
+		case "commit":
+			commits++
+			if fail {
+				_, _ = io.WriteString(w, `<response status="error"><msg><line>busy</line></msg></response>`)
+				return
+			}
+			_, _ = io.WriteString(w, `<response status="success"><result><job>9</job></result></response>`)
+		}
+	}))
+	defer srv.Close()
+	target := Target{Vendor: "paloalto", URL: srv.URL, Username: "admin", Password: "secret", Insecure: true}
+	want := []Desired{{Name: "ethernet1/1", Address: "10.31.11.2/30", Enabled: true}}
+	if err := Apply(context.Background(), target, want); err == nil || commits != 1 {
+		t.Fatalf("first poll: err %v commits %d", err, commits)
+	}
+	fail = false
+	if err := panCommitChanges(context.Background(), &http.Client{Transport: srv.Client().Transport}, target, "abc", false); err != nil || commits != 2 {
+		t.Fatalf("retry: err %v commits %d", err, commits)
+	}
+	if err := panCommitChanges(context.Background(), &http.Client{Transport: srv.Client().Transport}, target, "abc", false); err != nil || commits != 2 {
+		t.Fatalf("after a good commit nothing more is committed: err %v commits %d", err, commits)
 	}
 }
 
