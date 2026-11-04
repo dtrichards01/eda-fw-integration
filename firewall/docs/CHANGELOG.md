@@ -222,7 +222,7 @@
 
 ## v1.2.9
 
-- Summary in `firewall/docs/SUMMARY.md`: concept prototype, two use cases, and the production path (Push Pull Provider in EDA 26.12.1)
+- Summary in `firewall/docs/SUMMARY.md`: concept prototype, two use cases, and what a product would need (the Push Pull Provider first; development work for the FW Integration App is tracked for sometime in 2027)
 
 ## v1.2.8
 

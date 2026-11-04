@@ -113,7 +113,7 @@ The findings and the gap list are in `EDA-vnet-multitenancy-app/docs/nokia-issue
 ## Scenario 3: Firewall and microsegmentation
 
 **Design:**
-- **App:** `firewall.eda.labs` v1.8.2 with its collector `eda-fwstatus` (both in `eda-system`). This is a lab prototype; production is the EDA 26.12 Push Pull Provider.
+- **App:** `firewall.eda.labs` v1.8.2 with its collector `eda-fwstatus` (both in `eda-system`). This is a lab prototype; a product needs the Push Pull Provider first; development work for the FW Integration App is tracked for sometime in 2027.
 - **Firewall zones:** each firewall zone is its own EVPNVXLAN VNET on one leaf. The client port (e1-31) goes to a bridge domain and an IRB `.1/24`. The firewall port (e1-30) is a /30 routed interface with eBGP that exports local routes only.
 - **Paths:** inside and outside share no routes, so the firewall is the only path between them.
 

@@ -1,6 +1,6 @@
 # Firewalls
 
-This lab app is a concept prototype, not a product. The summary, the two use cases, and the production path are in [SUMMARY.md](SUMMARY.md). For production, EDA talks to the firewall API through the Push Pull Provider in EDA 26.12.1.
+This lab app is a concept prototype, not a product. The summary, the two use cases, and what a product would need are in [SUMMARY.md](SUMMARY.md). A product needs the Push Pull Provider first, as the interface between EDA and the firewall API; development work for the FW Integration App is tracked for sometime in 2027.
 
 This file is the `pan-d3l` operational writeup, including the topology diagram.
 The resource intents and the collector's Palo Alto and FortiGate API path are in [SUMMARY.md](SUMMARY.md).
@@ -223,8 +223,8 @@ for. The collector therefore reads the VNI, EVI, and route target from each
 bridge domain and writes the matching FortiGate config in the VDOM named by
 the service tenant: `system/evpn` with that EVI and route target,
 `system/vxlan` (`vxlan200`, `vxlan201`), and the gateway address on each
-VXLAN interface (`10.200.0.1/24`, `10.201.0.1/24`). With the Push Pull
-Provider, that write becomes the push.
+VXLAN interface (`10.200.0.1/24`, `10.201.0.1/24`). With a Push Pull
+Provider (not yet available), that write would become the push.
 
 In `examples/06-fortigate-2-underlay.yaml`, `fortigate-2-local` (`port2`
 to spine1) carries both services, and `fortigate-2-remote` (`port3` to
@@ -423,8 +423,9 @@ Zones are not part of the check. Warnings do not stop the steering.
 
 Prototype limits: routed services only, and the Configlet creates `static`
 and `policy-forwarding` in the VRF. A VRF that already has EDA static
-routes, for example Default Route FabricStatic, is not supported. The
-production path is Push Pull Provider in EDA 26.12.
+routes, for example Default Route FabricStatic, is not supported. A
+product needs the Push Pull Provider first; development work for the FW
+Integration App is tracked for sometime in 2027.
 
 The layered demo, from an empty PAN rule base to the hybrid watch and back,
 is [DEMO-HYBRID-WATCH.md](DEMO-HYBRID-WATCH.md) (`scripts/fw-demo.sh`). The

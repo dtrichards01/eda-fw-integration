@@ -3,9 +3,11 @@
 This is a concept prototype, not a product. The feature set is limited and
 covers two lab use cases on Talos EDA #2, namespace `clab-pan-d3l`.
 
-For production, the interface between EDA and the firewall API will be the
-Push Pull Provider in EDA 26.12.1. The collector in this prototype
-(`fwstatus`) is a lab stand-in for that interface.
+A product needs the Push Pull Provider first, as the interface between EDA
+and the firewall API; development work for the FW Integration App is
+tracked for sometime in 2027. The
+collector in this prototype (`fwstatus`) is a lab stand-in for that
+interface.
 
 Operational detail and the same topology diagram are also in
 [README.md](README.md). The step-by-step demo is in [DEMO.md](DEMO.md), the
@@ -51,7 +53,7 @@ a VDOM.
 The VNI is not learned by the firewall. A VTEP joins only the EVPN
 instances it is configured for, so something has to write the EVPN instance
 and VXLAN interface onto the FortiGate. In the prototype that is the
-collector. In production it is the Push Pull Provider.
+collector. In a product it would be the Push Pull Provider.
 
 A Firewall Interface with Advanced Networking has its own section: spine
 node and port, encapsulation and VLAN, BGP (Fabric AS, Firewall AS, address

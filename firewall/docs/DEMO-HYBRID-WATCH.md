@@ -18,8 +18,9 @@ the demo can be run again.
 Allow about 45 minutes with explanations. Most of the time is spent waiting
 for Palo Alto commits, which take 1 to 4 minutes each on this lab PAN.
 
-This is a lab prototype. The product path is the Push Pull Provider in EDA
-26.12.
+This is a lab prototype, not a product. A product needs the Push Pull
+Provider first; development work for the FW Integration App is tracked for
+sometime in 2027.
 
 ## What is already built
 
@@ -558,7 +559,8 @@ Why policy routing: the IXR-D2L has no ACL redirect action, and on SR Linux
   policy allows. Fabric quarantine (QUARANTINED and ISOLATED) is designed but
   not built; see [DEMO.md](DEMO.md), part 7.
 - **Prototype mechanism.** The steering is a Configlet. The product path is
-  the Push Pull Provider in EDA 26.12.
+  the Push Pull Provider, which a product needs first. Development work for the FW
+  Integration App is tracked for sometime in 2027.
 
 ## Timings seen in the lab
 

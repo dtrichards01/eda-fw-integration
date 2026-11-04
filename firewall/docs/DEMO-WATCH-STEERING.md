@@ -114,7 +114,8 @@ path: `10.31.1.1`, then `10.31.13.2`.
   DIFFERENT_ROUTERS or NO_FIREWALL_INTERFACE. Nothing is half applied.
 - **Prototype.** The Configlet writes `static` and `policy-forwarding` in the
   VRF, so a VRF that also uses Default Route FabricStatic is not supported.
-  The production path is the Push Pull Provider in EDA 26.12.
+  A product needs the Push Pull Provider first; development work for the FW
+  Integration App is tracked for sometime in 2027.
 
 ## If the PAN UI is slow
 

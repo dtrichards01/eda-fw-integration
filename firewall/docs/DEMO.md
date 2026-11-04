@@ -18,8 +18,9 @@ an empty rule base and resets the lab at the end.
 Everything runs from the EDA UI at https://100.124.186.55 under
 **Firewalls**, plus the Palo Alto web UI for parts 4 and 6.
 
-This is a lab prototype. The product path is the Push Pull Provider in EDA
-26.12.
+This is a lab prototype, not a product. A product needs the Push Pull
+Provider first; development work for the FW Integration App is tracked for
+sometime in 2027.
 
 ## Before you start
 
