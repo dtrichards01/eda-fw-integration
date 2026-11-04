@@ -34,20 +34,56 @@ The demo does not create these; talk through them as the starting point.
 
 The lab layout:
 
+### Who's who: the test hosts
+
+RED, BLUE and host2 are names of **groups** (PAN address groups, and EDA
+GroupTags of the same name). Each group stands for a subnet, and one test
+container sits in each subnet:
+
+| Group | Subnet and attachment | Container | Test IPs | Role in the demo |
+|-------|-----------------------|-----------|----------|------------------|
+| RED (`eda-red`) | 10.31.1.0/24, IRB on srl-leaf-1, VNET and VLAN `fw-pan-inside` | `fw-client-pan-inside` | **10.31.1.10**, the workload that gets watched; **10.31.1.11**, its neighbour, never watched | The client. Every test starts here |
+| host2 (`eda-host2`) | 10.31.13.0/30, routed on srl-leaf-1 `ethernet-1/32` (RoutedInterface `fw-pan-inside-host2`), same VRF as RED | `fw-client-pan-inside-2` | **10.31.13.2**, nginx on port 80, no SSH server | The server RED talks to inside the VRF |
+| BLUE (`eda-blue`) | 10.31.2.0/24, VNET and VLAN `fw-pan-outside` | `fw-client-pan-outside` | **10.31.2.10**, nginx on port 80 | A server on the other side of the PAN |
+
+Both RED IPs are on the same container and interface (`eth1`); 10.31.1.11
+is a secondary address that `baseline` adds. That is how the demo shows one
+IP steered to the firewall while its neighbour in the same subnet, VLAN and
+GroupTag is not. Each test picks the source address with `--interface`, `-s`
+or `-I`.
+
+**They are not in the containerlab topology view.** The three containers
+are plain Docker containers on k0r4, wired to srl-leaf-1 and srl-leaf-4
+with `containerlab tools veth`, so they carry no containerlab labels.
+`client-2`, `client-2-site-1` and the other `client-*` nodes in the clab
+view belong to the DCI lab, and the demo never uses them. To reach a demo
+host, open a shell on k0r4 (nokia@100.124.186.51):
+
+```bash
+docker exec -it fw-client-pan-inside bash      # RED: 10.31.1.10 and 10.31.1.11
+docker exec -it fw-client-pan-inside-2 bash    # host2: 10.31.13.2
+docker exec -it fw-client-pan-outside bash     # BLUE: 10.31.2.10
+```
+
+Firewall side:
+
 | Item | Value |
 |------|-------|
-| RED subnet | 10.31.1.0/24, IRB on srl-leaf-1, VNET `fw-pan-inside` (VLAN `fw-pan-inside`) |
-| RED hosts | 10.31.1.10 and 10.31.1.11, both on container `fw-client-pan-inside` |
-| host2 | 10.31.13.2/30, routed on srl-leaf-1 `ethernet-1/32` (RoutedInterface `fw-pan-inside-host2`), same VRF as RED, nginx on port 80 |
-| BLUE subnet | 10.31.2.0/24, VNET `fw-pan-outside` (VLAN `fw-pan-outside`) |
-| BLUE host | 10.31.2.10, container `fw-client-pan-outside`, nginx on port 80 |
 | PAN inside | ethernet1/1, zone `inside`, 10.31.11.2 |
 | PAN outside | ethernet1/2, zone `outside` |
 | PAN rules at baseline | `lab-untagged`, `allow-all` |
 
+```
+   RED 10.31.1.10 / .11 ──┐                         ┌── PAN inside 10.31.11.2 ── PAN ── outside ── BLUE 10.31.2.10
+   (fw-client-pan-inside) │ srl-leaf-1               │                                    (fw-client-pan-outside)
+                          ├── VRF fw-pan-inside-vrf ─┘
+   host2 10.31.13.2 ──────┘
+   (fw-client-pan-inside-2)
+```
+
 RED and host2 are in the same VRF on the same leaf, so the fabric routes
 between them directly and the PAN never sees that traffic. That is the case
-WATCH is for.
+WATCH is for: the watched IP is sent up to the PAN and back.
 
 ## How to drive it
 
