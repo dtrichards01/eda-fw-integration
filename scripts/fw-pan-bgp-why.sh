@@ -18,7 +18,7 @@ B = "https://127.0.0.1:8444/api/"
 def call(params):
     url = B + "?" + urllib.parse.urlencode(params)
     return urllib.request.urlopen(url, context=ctx, timeout=30).read().decode("utf-8", "replace")
-key = re.search(r"<key>([^<]+)</key>", call({"type": "keygen", "user": "admin", "password": "Admin@123"})).group(1)
+key = re.search(r"<key>([^<]+)</key>", call({"type": "keygen", "user": "admin", "password": __import__("subprocess").check_output("kubectl --context admin@eda-compute-cluster -n clab-srl-leaf-spine-dcgw get secret palo-alto-admin -o jsonpath={.data.password} | base64 -d", shell=True).decode()})).group(1)
 def get(xpath, action="get"):
     return call({"type": "config", "action": action, "xpath": xpath, "key": key})
 def show(path):

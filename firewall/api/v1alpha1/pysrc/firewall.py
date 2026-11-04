@@ -11,6 +11,12 @@ ENUM_FIREWALLSPEC_VENDOR_FORTINET = "fortinet"
 
 ENUM_FIREWALLSPEC_ENDPOINT_TYPE_EXTERNAL_ENDPOINT = "external-endpoint"
 
+ENUM_FIREWALLSPEC_POLICY_REPORT_ENABLED = "Enabled"
+ENUM_FIREWALLSPEC_POLICY_REPORT_DISABLED = "Disabled"
+
+ENUM_FIREWALLSPEC_POLICY_GENERATION_ENABLED = "Enabled"
+ENUM_FIREWALLSPEC_POLICY_GENERATION_DISABLED = "Disabled"
+
 FIREWALL_SCHEMA = eda.Schema(group="firewall.eda.labs", version="v1alpha1", kind="Firewall")
 
 
@@ -125,13 +131,19 @@ class FirewallSpec:
         management: ManagementSpec,
         description: str | None = None,
         fabric: str | None = None,
+        policy_scope: str | None = None,
         endpoint_type: str | None = "external-endpoint",
+        policy_report: str | None = "Disabled",
+        policy_generation: str | None = "Disabled",
     ):
         self.vendor = vendor
         self.endpoint_type = endpoint_type
         self.description = description
         self.fabric = fabric
         self.management = management
+        self.policy_report = policy_report
+        self.policy_generation = policy_generation
+        self.policy_scope = policy_scope
 
     def to_input(self):
         _rval = {}
@@ -143,6 +155,12 @@ class FirewallSpec:
         if self.fabric is not None:
             _rval[constants.Y_FABRIC] = self.fabric
         _rval[constants.Y_MANAGEMENT] = self.management.to_input()
+        if self.policy_report is not None:
+            _rval[constants.Y_POLICYREPORT] = self.policy_report
+        if self.policy_generation is not None:
+            _rval[constants.Y_POLICYGENERATION] = self.policy_generation
+        if self.policy_scope is not None:
+            _rval[constants.Y_POLICYSCOPE] = self.policy_scope
         return _rval
 
     @staticmethod
@@ -154,12 +172,18 @@ class FirewallSpec:
         _description = obj.get(constants.Y_DESCRIPTION)
         _fabric = obj.get(constants.Y_FABRIC)
         _management = ManagementSpec.from_input(obj.get(constants.Y_MANAGEMENT))
+        _policy_report = obj.get(constants.Y_POLICYREPORT, "Disabled")
+        _policy_generation = obj.get(constants.Y_POLICYGENERATION, "Disabled")
+        _policy_scope = obj.get(constants.Y_POLICYSCOPE)
         return FirewallSpec(
             vendor=_vendor,
             endpoint_type=_endpoint_type,
             description=_description,
             fabric=_fabric,
             management=_management,
+            policy_report=_policy_report,
+            policy_generation=_policy_generation,
+            policy_scope=_policy_scope,
         )
 
 

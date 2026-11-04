@@ -6,7 +6,7 @@ export PATH="/home/clab/tools/go/bin:${PATH}"
 export GOTOOLCHAIN=local
 ROOT=/mnt/c/Users/darrenri/Projects/eda-fw-integration
 EDABUILDER=/home/clab/tools/edabuilder-v26.8.1-linux-amd64
-VERSION=${VERSION:-v1.3.10}
+VERSION=${VERSION:-v1.6.2}
 APP=ghcr.io/dtrichards01/private-eda-registry/firewall:$VERSION
 COLLECTOR=ghcr.io/dtrichards01/private-eda-registry/fwstatus:$VERSION
 if ! grep -q "firewall:$VERSION\$" "$ROOT/firewall/manifest.yaml"; then

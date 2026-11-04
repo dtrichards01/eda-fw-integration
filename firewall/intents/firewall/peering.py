@@ -91,7 +91,7 @@ def nic_underlay(cr):
     description = "%s %s underlay services %s" % (firewall, spec.get("name") or name, vnets)
     interface = {
         "description": description,
-        "defaultRouter": node,
+        "defaultRouter": advanced.get("defaultRouter") or node,
         "interface": attachment_name(node, advanced["interface"]),
         "subinterfaceIndex": 0,
         "ipv4Addresses": [{"ipPrefix": gateway, "primary": True}],
@@ -127,6 +127,85 @@ def nic_underlay(cr):
         _resource(BGP_API, "DefaultBGPGroup", group, namespace, firewall, group_spec),
         _resource(BGP_API, "DefaultBGPPeer", name, namespace, firewall, peer_spec),
     ]
+
+
+def fabric_default(cr):
+    """StaticRoute 0.0.0.0/0 to the firewall for a FabricStatic interface.
+
+    It sits in the router of the virtual network subnet that holds the
+    firewall address, on the attachment leaf only. EVPN carries it to the
+    other leaves of that router.
+    """
+    meta, spec = meta_spec(cr)
+    route = spec.get("defaultRoute") or {}
+    if (route.get("mode") or "None") != "FabricStatic":
+        return []
+    attachment = spec.get("attachment") or {}
+    namespace = meta.get("namespace") or "eda"
+    host = _host(spec["address"])
+    router = _router_for(namespace, attachment.get("virtualNetwork") or "", host)
+    nexthop = {"ipPrefix": host}
+    group = {"nexthops": [nexthop]}
+    if route.get("bfd"):
+        group["bfd"] = {"enabled": True}
+    static = {
+        "router": router,
+        "nodes": [attachment["node"]],
+        "prefixes": ["0.0.0.0/0"],
+        "nexthopGroup": group,
+    }
+    return [_resource(BGP_API, "StaticRoute", "%s-default" % meta["name"], namespace, spec["firewall"], static)]
+
+
+def _router_for(namespace, vnet, host):
+    cr = _get(namespace, "VirtualNetwork", vnet)
+    if not cr:
+        raise TranslateError("virtual network %s not found" % vnet)
+    vspec = cr.get("spec") or {}
+    for kind in ("routedInterfaces", "irbInterfaces"):
+        for entry in vspec.get(kind) or []:
+            ispec = entry.get("spec") or {}
+            for prefix in _prefixes(ispec):
+                if _contains(prefix, host):
+                    if not ispec.get("router"):
+                        raise TranslateError("%s %s has no router" % (kind, entry.get("name")))
+                    return ispec["router"]
+    raise TranslateError("no routed or IRB interface in %s holds the firewall address %s" % (vnet, host))
+
+
+def _prefixes(ispec):
+    out = []
+    for row in ispec.get("ipv4Addresses") or []:
+        if row.get("ipPrefix"):
+            out.append(row["ipPrefix"])
+    for row in ispec.get("ipAddresses") or []:
+        v4 = row.get("ipv4Address") or {}
+        if v4.get("ipPrefix"):
+            out.append(v4["ipPrefix"])
+    return out
+
+
+def _ipv4(ip):
+    parts = ip.split(".")
+    if len(parts) != 4:
+        return None
+    value = 0
+    for part in parts:
+        if not part.isdigit() or int(part) > 255:
+            return None
+        value = value * 256 + int(part)
+    return value
+
+
+def _contains(prefix, host):
+    if "/" not in prefix:
+        return False
+    net, bits = prefix.split("/", 1)
+    a, b = _ipv4(net), _ipv4(host)
+    if a is None or b is None or not bits.isdigit():
+        return False
+    mask = (0xFFFFFFFF << (32 - int(bits))) & 0xFFFFFFFF
+    return a & mask == b & mask
 
 
 def _family_policy(name, wanted):

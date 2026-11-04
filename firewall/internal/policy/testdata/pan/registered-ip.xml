@@ -1,0 +1,7 @@
+<response status="success"><result><entry ip="10.31.2.10" from_agent="0" persistent="1" from_cloud="0">
+<tag>
+<member>web</member>
+</tag>
+</entry>
+<count>1</count>
+</result></response>

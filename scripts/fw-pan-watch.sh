@@ -15,7 +15,7 @@ ctx = ssl._create_unverified_context()
 B = "https://127.0.0.1:8444/api/"
 def call(params):
     return urllib.request.urlopen(B + "?" + urllib.parse.urlencode(params), context=ctx, timeout=90).read().decode("utf-8", "replace")
-key = re.search(r"<key>([^<]+)</key>", call({"type": "keygen", "user": "admin", "password": "Admin@123"})).group(1)
+key = re.search(r"<key>([^<]+)</key>", call({"type": "keygen", "user": "admin", "password": __import__("subprocess").check_output("kubectl --context admin@eda-compute-cluster -n clab-srl-leaf-spine-dcgw get secret palo-alto-admin -o jsonpath={.data.password} | base64 -d", shell=True).decode()})).group(1)
 op = lambda cmd: call({"type": "op", "cmd": cmd, "key": key})
 sq = lambda t: re.sub(r"\s+", " ", t)
 pend = op("<show><jobs><pending></pending></jobs></show>")

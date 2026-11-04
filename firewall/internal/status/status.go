@@ -30,7 +30,11 @@ type InterfaceSpec struct {
 	Families          []string
 	VTEP              string
 	Services          []Service
-	Deleting          bool
+	// DefaultMode is spec.defaultRoute.mode; empty or None adds no default.
+	DefaultMode    string
+	DefaultNextHop string
+	Deleting       bool
+	Track             Track
 }
 
 // HasFamily reports whether an Advanced Networking NIC carries the family.
@@ -167,6 +171,16 @@ type InterfaceStatus struct {
 	VirtualNetwork   string          `json:"virtualNetwork,omitempty"`
 	Services         []ServiceStatus `json:"services,omitempty"`
 	Message          string          `json:"message,omitempty"`
+	// Whether the firewall runs this spec. See ConfigState.
+	ConfigState        string `json:"configState,omitempty"`
+	ConfigDetail       string `json:"configDetail,omitempty"`
+	ObservedGeneration int64  `json:"observedGeneration,omitempty"`
+	CommitJob          string `json:"commitJob,omitempty"`
+	AppliedAt          string `json:"appliedAt,omitempty"`
+	PendingSince       string `json:"pendingSince,omitempty"`
+	// The Default Route outcome and why. Empty when the mode is None.
+	DefaultRoute       string `json:"defaultRoute,omitempty"`
+	DefaultRouteDetail string `json:"defaultRouteDetail,omitempty"`
 }
 
 // ServiceStatus is one Advanced Networking service on FirewallInterface.status.

@@ -38,6 +38,52 @@ recorded. The physical port stays.
 
 ## Topology
 
+From v1.8.2 (2026-11-01) the firewalls sit in the containerlab
+`srl-leaf-spine-dcgw`, EDA namespace `clab-srl-leaf-spine-dcgw`, Fabric
+`pod-1` (overlay AS 65401, spines AS 101). The DCI and tenancy projects share
+that containerlab, but the firewall tests use their own VNETs and clients and
+touch none of theirs. The `pan-d3l` lab is destroyed and its namespace
+removed; the section after this one is kept as history.
+
+| Firewall | Port | Fabric port | VNET (router) | Addresses | BGP |
+|----------|------|-------------|---------------|-----------|-----|
+| Palo Alto inside | `ethernet1/1` | `srl-leaf-1` `e1-30` | `fw-pan-inside` (`fw-pan-inside-vrf`) | `10.31.11.2/30` | VRF AS 65011, PAN AS 65100 |
+| Palo Alto outside | `ethernet1/2` | `srl-leaf-4` `e1-30` | `fw-pan-outside` (`fw-pan-outside-vrf`) | `10.31.12.2/30` | VRF AS 65012 |
+| FortiGate 1 inside | `port2` | `srl-leaf-3` `e1-30` | `fw-fg-inside` (`fw-fg-inside-vrf`) | `10.21.11.2/30` | VRF AS 65021, FG AS 65201 |
+| FortiGate 1 outside | `port3` | `srl-leaf-2` `e1-30` | `fw-fg-outside` (`fw-fg-outside-vrf`) | `10.21.12.2/30` | VRF AS 65022 |
+| FortiGate 2 local | `port2` | `srl-spine-1` `e1-11` | default router `router-srl-spine-1` | `10.23.0.1/24` | spine AS 101, FG AS 65202, IPv4 + EVPN |
+| FortiGate 2 remote | `port3` | `srl-spine-2` `e1-11` | default router `router-srl-spine-2` | `10.24.0.1/24` | same |
+
+Each zone has one firewall-only client on the same leaf's `e1-31`, gateway
+`.1` on the zone IRB:
+
+| Client | Leaf | Address | Zone | GroupTag |
+|--------|------|---------|------|----------|
+| `fw-client-pan-inside` | `srl-leaf-1` | `10.31.1.10/24` | Palo Alto inside | EDA-RED |
+| `fw-client-pan-outside` | `srl-leaf-4` | `10.31.2.10/24` | Palo Alto outside | EDA-BLUE |
+| `fw-client-fg-inside` | `srl-leaf-3` | `10.21.1.10/24` | FortiGate 1 inside | EDA-GREEN |
+| `fw-client-fg-outside` | `srl-leaf-2` | `10.21.2.10/24` | FortiGate 1 outside | none |
+
+Inside and outside VRFs share no routes, so the firewall is the only path
+between them. The clients are plain containers (`--network none`, label
+`fw-test=client`) cabled with `containerlab tools veth`; they are not in the
+containerlab topology file, so a containerlab redeploy does not recreate
+them. Their only route is `10.0.0.0/8` via the zone gateway. FortiGate 2 has
+no client services. Its underlay sessions are up.
+
+The VNETs are in `dcgw-fw-vnets.yaml` and the Interfaces (`e1-30` firewall
+links, `e1-31` client ports, spine `e1-11`) and policy `fw-zone-export` in
+`dcgw-fw-links.yaml`, both at the repo root. On k0r4 the six host bridges
+stay. Each holds a veth into the dcgw node (`be1-30-leaf-1` in
+`br-pan-inside`, `be1-30-leaf-4` in `br-pan-outside`, `be1-30-leaf-3` in
+`br-fg-data`, `be1-30-leaf-2` in `br-fg-outside`, `be1-11-spine-1` in
+`br-fg2-inside`, `be1-11-spine-2` in `br-fg2-outside`). The FortiGate cables
+still cross to `.50` in VXLAN 10021 to 10024. A FirewallInterface with
+`advanced` set can name the spine's default router (`defaultRouter`,
+v1.8.2). A Fabric names it `router-<node>`.
+
+## Former topology: pan-d3l (retired 2026-11-01)
+
 EDA is Talos #2, `https://100.124.186.55/`, namespace `clab-pan-d3l`. The
 firewalls are KVM virtual machines, not containerlab nodes and not EDA
 TopoNodes. They run on two hosts:
@@ -231,7 +277,122 @@ Credentials stay in Secrets (`username`, `password`). Examples use `replace-me`.
 
 Firewall communication is the vendor API only. Palo Alto uses the XML API
 (`/api/`). FortiGate uses the REST API (`/api/v2`). There is no firewall CLI
-or SSH session. These firewalls do not stream gNMI.
+or SSH session. These firewalls do not stream gNMI. A Palo Alto API error
+does not include the request URL, which carries the password or API key
+(fixed in v1.4.0).
+
+## PAN policy discovery
+
+Every Firewall gets a Firewall Policy Report of the same name. Nothing is
+configured per policy: the firewall defines it, and EDA shows all of it.
+An address group in an exported rule becomes the GroupTag of exactly the
+same name, derived by the report unless the operator already has one. Name
+groups in lower case on the firewall: since v1.8.3 an upper-case name
+rejects every rule that uses it (GROUP_NAME_NOT_LOWERCASE). Each member must
+equal an IRB or routed-interface subnet whose attachments carry only that
+GroupTag; a `/32` is rejected (HOST_MEMBER_NOT_SUPPORTED).
+Where each GroupTag attaches is an ordinary Microsegmentation App
+AssociationPolicy that the operator owns; in `clab-pan-d3l` they are
+`examples/07-microseg-tags.yaml` (`eda-red` on VLAN `pan-inside`, `eda-blue`
+on `pan-outside`, `eda-green` on `fg-inside`).
+
+The Palo Alto fixtures are `scripts/fw-pan-policy-fixtures.sh colour`:
+client1 `10.31.1.10` is RED, client2 `10.31.2.10` is BLUE, client3
+`10.21.1.10` is GREEN, and `10.31.2.0/24` is SECURE. Three rules at the top
+carry `eda-export-to-gbp`: `EDA-RED-to-BLUE-ALLOW` (tcp-web),
+`EDA-RED-to-SECURE-ALLOW` (tcp-8443), and `EDA-RED-to-GREEN-DENY`. The
+seven earlier fixtures follow, then the lab allow-all, so traffic is
+unchanged. `fw-pan-policy-fixtures.sh align` (v1.8.3) adds static groups
+`eda-red`, `eda-blue` and `eda-green` of the zone `/24`s and points RED to
+BLUE and RED to GREEN at them; RED to SECURE keeps `EDA-RED` and
+`EDA-SECURE` and is rejected.
+
+The Firewall's `spec.policyReport` (v1.8.5) asks for the report: only a
+Firewall with it Enabled gets a Firewall Policy Report, and Disabled
+deletes it. Reports are read-only in the EDA UI and API; the collector
+creates them. The Firewall's `spec.policyGeneration` then builds the
+translation as one MicroSegmentationPolicy, `fw-<firewall>`, next to any
+operator policies. Both default to Disabled; generation alone keeps the
+translation as a preview:
+
+```bash
+kubectl -n clab-srl-leaf-spine-dcgw patch firewalls.firewall.eda.labs palo-alto --type merge -p '{"spec":{"policyReport":"Enabled","policyGeneration":"Enabled"}}'
+```
+
+Live result on 2026-11-01, PAN config revision 19: 11 rules, 9 exported.
+All six groups become derived GroupTags. EDA-RED, EDA-BLUE and EDA-GREEN
+resolve through their AssociationPolicies; EDA-SECURE, `web-servers` and
+`dag-web` are not associated and stay visible with GROUPTAG_NOT_ASSOCIATED. `EDA-RED-to-BLUE-ALLOW` becomes two Accept entries (TCP 80,
+443) and `EDA-RED-to-GREEN-DENY` one Drop entry in `fw-palo-alto`. The model
+is vendor neutral: a FortiGate report shows its VDOM scope and
+section-label marker, and is UNAVAILABLE until the FortiGate reader ships.
+See [POLICY-GATES.md](POLICY-GATES.md).
+
+## Default route (v1.8.6)
+
+An inside FirewallInterface can send the zone's default route to the
+firewall. Set `spec.defaultRoute.mode`:
+
+| Mode | What is written | Status |
+|------|-----------------|--------|
+| None (default) | Nothing | — |
+| FabricStatic | StaticRoute `<interface>-default`: 0.0.0.0/0 in the VNET router, next hop the firewall, on the attachment leaf. Optional `bfd`. Nothing on the firewall | Configured, or Warning when a FortiGate default leaves through a management interface |
+| FirewallBGP | The firewall advertises 0.0.0.0/0 over the interface's BGP peer only. Optional `firewallNextHop` adds the firewall's own static default | Advertised, Pending or Blocked |
+
+FirewallBGP is allowed only from a routing context with no management in
+it. On the Palo Alto that is a virtual router with no interface whose
+management profile allows more than ping (MGT is out of band, so the lab
+qualifies). On a FortiGate it needs a data VDOM; the lab interfaces are in
+root, the management VDOM, so it is Blocked and the FortiGate is not
+touched. FabricStatic works on both.
+
+```bash
+kubectl -n clab-srl-leaf-spine-dcgw patch firewallinterfaces.firewall.eda.labs palo-alto-inside --type merge -p '{"spec":{"defaultRoute":{"mode":"FirewallBGP","firewallNextHop":"10.31.12.1"}}}'
+kubectl -n clab-srl-leaf-spine-dcgw patch firewallinterfaces.firewall.eda.labs palo-alto-inside --type merge -p '{"spec":{"defaultRoute":null}}'
+```
+
+On the Palo Alto every object is named `eda-default`, and the inside peer
+moves to peer group `eda-default`. An export rule keeps 0.0.0.0/0 off
+group `eda`, so the outside VRF never learns it. Each commit restarts the
+Palo Alto BGP sessions for a few seconds.
+
+## WATCH steering (v1.8.8)
+
+Tag an enabled Palo Alto security rule `eda-watch` and commit. EDA then
+sends the traffic between the rule's source and destination subnets through
+the firewall, in both directions. Remove the tag and commit to stop. A DAG
+is not needed: the trigger is the rule tag, and the collector reads only the
+committed config, so nothing happens until the commit.
+
+The collector writes one row per subnet pair to the Firewall Policy Report,
+under Derived, Steering. With Policy Generation Enabled, the report intent
+builds one Configlet per leaf, `fw-steer-<firewall>-<node>`. It holds a
+next-hop group `fw-steer-<firewall>` to the firewall interface in that VRF,
+and one policy-based routing policy per workload subinterface. The firewall
+routes the traffic back out the same interface (intrazone hairpin), where no
+policy applies, and the leaf delivers it.
+
+A row is STEERED only when:
+
+- each side is a whole IRB or routed subnet, not a host or part of a subnet
+  (the whole subnet is redirected);
+- both subnets are on the same router (same-VRF hairpin only);
+- the two subnets differ (bridged traffic in one subnet cannot be policy
+  routed);
+- the firewall has an interface on that router, and neither subnet is the
+  firewall's own link.
+
+Anything else is REFUSED with the reason. The subinterface names come from
+the IRBInterfaceState and RoutedInterfaceState the Services App writes.
+
+Prototype limits: whole subnets only, routed services only, and the
+Configlet creates `static` and `policy-forwarding` in the VRF. A VRF that
+already has EDA static routes, for example Default Route FabricStatic, is
+not supported. The production path is Push Pull Provider in EDA 26.12.
+
+Lab demo rule: `EDA-WATCH-RED-HOST2` (inside `eda-red` 10.31.1.0/24 to inside
+`eda-host2` 10.31.13.0/30, allow), placed above `lab-untagged`. The demo
+steps are in [DEMO-WATCH-STEERING.md](DEMO-WATCH-STEERING.md).
 
 ## What the UI shows
 
@@ -272,6 +433,8 @@ Queries page, or with `edactl -n clab-pan-d3l query` in `eda-toolbox`:
 .namespace.resources.cr.firewall_eda_labs.v1alpha1.firewallinterface fields [ name, status.operationalState, status.message, status.services ]
 .namespace.resources.cr.firewall_eda_labs.v1alpha1.firewallreport fields [ name, spec.lastChecked, spec.health ]
 .namespace.resources.cr.firewall_eda_labs.v1alpha1.firewallinventory fields [ spec.firewall, spec.type, spec.value ]
+.namespace.resources.cr.firewall_eda_labs.v1alpha1.firewallinterface fields [ name, status.configState, status.configDetail, status.commitJob, status.appliedAt ]
+.namespace.resources.cr.firewall_eda_labs.v1alpha1.firewallpolicyreport fields [ name, spec.sourceHealth, spec.generation, status.policy, status.entries, status.translated ]
 ```
 
 Add `where ( name = "fortigate-2" )` after the field list to pick one
@@ -287,7 +450,7 @@ It runs as Deployment `eda-fwstatus` in `eda-system`. Installing the app
 does not start that Deployment. `spec.configureFirewall` on an interface
 pushes that NIC, including `spec.vlanID`, its eBGP neighbor, and any
 Advanced Networking services through the vendor API. Off is observe only.
-Fabric AS is the peer AS on the firewall. Firewall AS is the firewall local AS. The collector does not originate a default route. The Virtual Network field lists virtual networks that already exist in the namespace. It does not create one.
+Fabric AS is the peer AS on the firewall. Firewall AS is the firewall local AS. The collector originates a default route only for an interface with Default Route FirewallBGP (v1.8.6). The Virtual Network field lists virtual networks that already exist in the namespace. It does not create one.
 
 ## States
 
@@ -324,7 +487,19 @@ resources: `ArrowUpCircle` for Up, `AlarmCircle` for Degraded,
 
 FortiGate interface state is CMDB `system/interface` field `status`: `up` or
 `down`. Palo Alto interface state is the operational XML `state` or
-`status`: `up` or `down`.
+`status`: `up` or `down`. The collector reads `show interface all` (v1.4.1).
+It lists each port under `hw` with its state and again under `ifnet` with
+its running address and zone, and the two are merged by name. v1.4.0 and
+earlier read `show interface hardware`, which has no address or zone, so
+the Palo Alto observed address was always empty.
+
+Separate from the operational state, `status.configState` says whether the
+firewall runs the interface spec: NotManaged, Pending, Committing, Applied,
+Verified, Failed, or Removing. The list shows it as the Config column. The
+states and the read-back are in [SUMMARY.md](SUMMARY.md#apply-confirmation).
+On 2026-11-01 all four live interfaces were Verified. The two FortiGate 2
+interfaces have been deleting since 2026-10-27 and wait for its API, so they
+have no config state.
 
 BGP remains a separate list, `status.bgp[].state`, with the session string
 from the API. That list does not replace the NIC rollup above. Palo Alto is
@@ -334,8 +509,10 @@ state name. `Established` is the up session. The other names those APIs
 return are `Idle`, `Connect`, `Active`, `OpenSent`, and `OpenConfirm`.
 
 Published in `dtrichards01/private-catalog-eda` as
-`ghcr.io/dtrichards01/private-eda-registry/firewall:v1.3.10`.
-The collector image is `ghcr.io/dtrichards01/private-eda-registry/fwstatus:v1.3.10`.
+`ghcr.io/dtrichards01/private-eda-registry/firewall:v1.4.0`
+(digest `sha256:0cfba2e90801b4564e8c8cc669efceabbec305bc42916908f614d27f06e28a0f`).
+The collector image is `ghcr.io/dtrichards01/private-eda-registry/fwstatus:v1.4.1`
+(digest `sha256:02f0c07fb046d66f76382ee64bd779bb96af51375b4ffa6c789c87a4da51a60f`).
 It polls every 30 seconds (`-interval 30s` in `deploy/collector.yaml`).
 The UI category is **Firewalls**. Firewall, Node, and Virtual Network are
 dropdowns. Interface under Attachment or Advanced Networking lists the

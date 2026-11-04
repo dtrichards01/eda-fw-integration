@@ -1,0 +1,32 @@
+<response status="success"><result><address-group>
+  <entry name="web-servers">
+    <static>
+      <member>client2</member>
+    </static>
+  </entry>
+  <entry name="dag-web">
+    <dynamic>
+      <filter>'web'</filter>
+    </dynamic>
+  </entry>
+  <entry name="EDA-RED">
+    <dynamic>
+      <filter>'eda-colour-red'</filter>
+    </dynamic>
+  </entry>
+  <entry name="EDA-BLUE">
+    <dynamic>
+      <filter>'eda-colour-blue'</filter>
+    </dynamic>
+  </entry>
+  <entry name="EDA-GREEN">
+    <dynamic>
+      <filter>'eda-colour-green'</filter>
+    </dynamic>
+  </entry>
+  <entry name="EDA-SECURE">
+    <dynamic>
+      <filter>'eda-colour-secure'</filter>
+    </dynamic>
+  </entry>
+</address-group></result></response>

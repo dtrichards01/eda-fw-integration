@@ -1,91 +1,100 @@
+# Classic firewall NICs in clab-srl-leaf-spine-dcgw. Each is a /30 routed
+# link and eBGP to one firewall-only zone VNET; the leaf side lives on the VNET
+# (dcgw-fw-links.yaml and dcgw-fw-vnets.yaml at the repo root).
+#   Palo Alto: inside fw-pan-inside (srl-leaf-1 e1-30), outside fw-pan-outside (srl-leaf-4 e1-30)
+#   FortiGate 1: inside fw-fg-inside (srl-leaf-3 e1-30), outside fw-fg-outside (srl-leaf-2 e1-30)
 apiVersion: firewall.eda.labs/v1alpha1
 kind: FirewallInterface
 metadata:
   name: palo-alto-inside
-  namespace: clab-pan-d3l
+  namespace: clab-srl-leaf-spine-dcgw
 spec:
   firewall: palo-alto
   name: ethernet1/1
   tenant: vsys1
   side: inside
-  address: 10.31.1.1/24
+  address: 10.31.11.2/30
   zone: inside
   allowPing: true
+  configureFirewall: true
   attachment:
-    node: leaf1
-    interface: ethernet-1-4
-    virtualNetwork: pan-inside
+    node: srl-leaf-1
+    interface: ethernet-1-30
+    virtualNetwork: fw-pan-inside
     encapType: Null
   bgp:
     mode: ebgp
-    localAS: 65001
+    localAS: 65011
     peerAS: 65100
 ---
 apiVersion: firewall.eda.labs/v1alpha1
 kind: FirewallInterface
 metadata:
   name: palo-alto-outside
-  namespace: clab-pan-d3l
+  namespace: clab-srl-leaf-spine-dcgw
 spec:
   firewall: palo-alto
   name: ethernet1/2
   tenant: vsys1
   side: outside
-  address: 10.31.2.1/24
+  address: 10.31.12.2/30
   zone: outside
   allowPing: true
+  configureFirewall: true
   attachment:
-    node: leaf2
-    interface: ethernet-1-4
-    virtualNetwork: pan-outside
+    node: srl-leaf-4
+    interface: ethernet-1-30
+    virtualNetwork: fw-pan-outside
     encapType: Null
   bgp:
     mode: ebgp
-    localAS: 65001
+    localAS: 65012
     peerAS: 65100
 ---
 apiVersion: firewall.eda.labs/v1alpha1
 kind: FirewallInterface
 metadata:
   name: fortigate-inside
-  namespace: clab-pan-d3l
+  namespace: clab-srl-leaf-spine-dcgw
 spec:
   firewall: fortigate
   name: port2
   tenant: root
   side: inside
-  address: 10.21.0.1/24
+  address: 10.21.11.2/30
   zone: inside
   allowPing: true
+  configureFirewall: true
   attachment:
-    node: leaf1
-    interface: ethernet-1-5
-    virtualNetwork: fg-inside
+    node: srl-leaf-3
+    interface: ethernet-1-30
+    virtualNetwork: fw-fg-inside
     encapType: Null
   bgp:
     mode: ebgp
-    localAS: 65001
+    localAS: 65021
     peerAS: 65201
 ---
 apiVersion: firewall.eda.labs/v1alpha1
 kind: FirewallInterface
 metadata:
   name: fortigate-outside
-  namespace: clab-pan-d3l
+  namespace: clab-srl-leaf-spine-dcgw
 spec:
   firewall: fortigate
   name: port3
   tenant: root
   side: outside
-  address: 10.22.0.1/24
+  address: 10.21.12.2/30
   zone: outside
   allowPing: true
+  configureFirewall: true
   attachment:
-    node: leaf2
-    interface: ethernet-1-5
-    virtualNetwork: fg-outside
+    node: srl-leaf-2
+    interface: ethernet-1-30
+    virtualNetwork: fw-fg-outside
     encapType: Null
   bgp:
     mode: ebgp
-    localAS: 65001
+    localAS: 65022
     peerAS: 65201

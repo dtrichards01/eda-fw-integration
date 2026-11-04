@@ -1,0 +1,25 @@
+<response status="success"><result><tag>
+  <entry name="eda-export-to-gbp">
+    <color>color3</color>
+    <comments>EDA exports this rule to fabric policy</comments>
+  </entry>
+  <entry name="web">
+    <color>color5</color>
+  </entry>
+  <entry name="eda-colour-red">
+    <color>color1</color>
+    <comments>EDA RED security group</comments>
+  </entry>
+  <entry name="eda-colour-blue">
+    <color>color3</color>
+    <comments>EDA BLUE security group</comments>
+  </entry>
+  <entry name="eda-colour-green">
+    <color>color2</color>
+    <comments>EDA GREEN security group</comments>
+  </entry>
+  <entry name="eda-colour-secure">
+    <color>color6</color>
+    <comments>EDA SECURE security group</comments>
+  </entry>
+</tag></result></response>

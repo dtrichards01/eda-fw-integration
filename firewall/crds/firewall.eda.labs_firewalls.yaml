@@ -91,6 +91,30 @@ spec:
                 required:
                 - url
                 type: object
+              policyGeneration:
+                default: Disabled
+                description: |-
+                  Needs Policy Report Enabled. Enabled builds one MicroSegmentationPolicy, fw-<name>, from the rules tagged eda-export-to-gbp that map to existing GroupTags.
+                  Disabled keeps the translation as a preview in the Firewall Policy Report and removes the policy.
+                  GroupTags and Association Policies are never built: they stay with the Microsegmentation App.
+                enum:
+                - Enabled
+                - Disabled
+                type: string
+              policyReport:
+                default: Disabled
+                description: |-
+                  Enabled reads this firewall's security policy and keeps one Firewall Policy Report, named after the Firewall, up to date.
+                  Disabled deletes the report and the policy it built. Policy Generation needs this Enabled.
+                enum:
+                - Enabled
+                - Disabled
+                type: string
+              policyScope:
+                description: The vsys (Palo Alto) or VDOM (FortiGate) whose security
+                  policy is read. Empty reads vsys1 or root.
+                pattern: ^[A-Za-z0-9_-]{1,31}$
+                type: string
               vendor:
                 enum:
                 - paloalto

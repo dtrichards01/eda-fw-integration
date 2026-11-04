@@ -6,6 +6,7 @@ SRC=/mnt/c/Users/darrenri/Projects/eda-fw-integration
 GEN=/tmp/fw-gen
 for kind in firewalls firewallinterfaces; do
   cp "$GEN/firewall/crds/firewall.eda.labs_$kind.yaml" "$SRC/firewall/crds/"
+  cp "$GEN/firewall/openapiv3/eda_column_printers_firewall.eda.labs_$kind.json" "$SRC/firewall/openapiv3/" 2>/dev/null || true
   python3 "$SRC/scripts/fw-oas-merge.py" \
     "$GEN/firewall/openapiv3/eda_oas_firewall.eda.labs_$kind.json" \
     "$SRC/firewall/openapiv3/eda_oas_firewall.eda.labs_$kind.json"

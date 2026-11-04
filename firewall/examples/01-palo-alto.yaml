@@ -2,13 +2,19 @@ apiVersion: firewall.eda.labs/v1alpha1
 kind: Firewall
 metadata:
   name: palo-alto
-  namespace: clab-pan-d3l
+  namespace: clab-srl-leaf-spine-dcgw
 spec:
   vendor: paloalto
   endpointType: external-endpoint
   description: Palo Alto PA-VM on 100.124.186.51. Not a TopoNode.
-  fabric: pan-d3l
+  fabric: pod-1
   management:
     url: https://100.124.186.51:8444
     secretRef: palo-alto-admin
     insecureSkipVerify: true
+  # Policy Report Enabled reads the rules tagged eda-export-to-gbp and keeps
+  # Firewall Policy Report palo-alto. Policy Generation Enabled also derives a
+  # GroupTag per address group (eda-red) and MicroSegmentationPolicy fw-palo-alto.
+  policyReport: Enabled
+  policyGeneration: Enabled
+  # policyScope: vsys1

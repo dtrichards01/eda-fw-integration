@@ -22,6 +22,23 @@ type FirewallSpec struct {
 	Fabric string `json:"fabric,omitempty"`
 	// +eda:ui:title="Management"
 	Management ManagementSpec `json:"management"`
+	// Enabled reads this firewall's security policy and keeps one Firewall Policy Report, named after the Firewall, up to date.
+	// Disabled deletes the report and the policy it built. Policy Generation needs this Enabled.
+	// +kubebuilder:default="Disabled"
+	// +kubebuilder:validation:Enum=Enabled;Disabled
+	// +eda:ui:title="Policy Report"
+	PolicyReport string `json:"policyReport,omitempty"`
+	// Needs Policy Report Enabled. Enabled builds one MicroSegmentationPolicy, fw-<name>, from the rules tagged eda-export-to-gbp that map to existing GroupTags.
+	// Disabled keeps the translation as a preview in the Firewall Policy Report and removes the policy.
+	// GroupTags and Association Policies are never built: they stay with the Microsegmentation App.
+	// +kubebuilder:default="Disabled"
+	// +kubebuilder:validation:Enum=Enabled;Disabled
+	// +eda:ui:title="Policy Generation"
+	PolicyGeneration string `json:"policyGeneration,omitempty"`
+	// The vsys (Palo Alto) or VDOM (FortiGate) whose security policy is read. Empty reads vsys1 or root.
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_-]{1,31}$`
+	// +eda:ui:title="Policy Scope"
+	PolicyScope string `json:"policyScope,omitempty"`
 }
 
 // ManagementSpec is how the collector reaches the firewall API.

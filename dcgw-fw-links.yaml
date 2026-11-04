@@ -1,0 +1,234 @@
+# Firewall links in clab-srl-leaf-spine-dcgw. The firewalls are VMs; each
+# leaf e1-30 is a veth into the host bridge of one firewall NIC on k0r4:
+#   srl-leaf-1 e1-30  br-pan-inside   Palo Alto ethernet1/1  fw-pan-inside   10.31.11.0/30
+#   srl-leaf-4 e1-30  br-pan-outside  Palo Alto ethernet1/2  fw-pan-outside  10.31.12.0/30
+#   srl-leaf-3 e1-30  br-fg-data      FortiGate 1 port2      fw-fg-inside    10.21.11.0/30
+#   srl-leaf-2 e1-30  br-fg-outside   FortiGate 1 port3      fw-fg-outside   10.21.12.0/30
+#   srl-spine-1 e1-11 br-fg2-inside   FortiGate 2 port2      underlay 10.23.0.0/24
+#   srl-spine-2 e1-11 br-fg2-outside  FortiGate 2 port3      underlay 10.24.0.0/24
+# Each zone's client is a firewall-only container on the same leaf's e1-31:
+#   fw-client-pan-inside 10.31.1.10, fw-client-pan-outside 10.31.2.10,
+#   fw-client-fg-inside 10.21.1.10, fw-client-fg-outside 10.21.2.10.
+# The spine ports are not interSwitch and in no VNET; the FortiGate 2
+# Firewall Interfaces build their default interface and BGP.
+# The zones are their own VNETs (dcgw-fw-vnets.yaml); no DCI or multi-service
+# VNET is touched.
+apiVersion: routingpolicies.eda.nokia.com/v1
+kind: Policy
+metadata:
+  name: fw-zone-export
+  namespace: clab-srl-leaf-spine-dcgw
+spec:
+  defaultAction:
+    policyResult: Reject
+  statements:
+    - name: "10"
+      match:
+        protocol: Local
+      action:
+        policyResult: Accept
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-leaf-1-ethernet-1-30
+  namespace: clab-srl-leaf-spine-dcgw
+  labels:
+    eda.nokia.com/role: edge
+    firewall-link: palo-alto-inside
+spec:
+  description: routed link to Palo Alto ethernet1/1 inside
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  type: Interface
+  members:
+    - node: srl-leaf-1
+      interface: ethernet-1-30
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-leaf-4-ethernet-1-30
+  namespace: clab-srl-leaf-spine-dcgw
+  labels:
+    eda.nokia.com/role: edge
+    firewall-link: palo-alto-outside
+spec:
+  description: routed link to Palo Alto ethernet1/2 outside
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  type: Interface
+  members:
+    - node: srl-leaf-4
+      interface: ethernet-1-30
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-leaf-3-ethernet-1-30
+  namespace: clab-srl-leaf-spine-dcgw
+  labels:
+    eda.nokia.com/role: edge
+    firewall-link: fortigate-inside
+spec:
+  description: routed link to FortiGate 1 port2 inside
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  type: Interface
+  members:
+    - node: srl-leaf-3
+      interface: ethernet-1-30
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-leaf-2-ethernet-1-30
+  namespace: clab-srl-leaf-spine-dcgw
+  labels:
+    eda.nokia.com/role: edge
+    firewall-link: fortigate-outside
+spec:
+  description: routed link to FortiGate 1 port3 outside
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  type: Interface
+  members:
+    - node: srl-leaf-2
+      interface: ethernet-1-30
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-leaf-1-ethernet-1-31
+  namespace: clab-srl-leaf-spine-dcgw
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: fw-pan-inside
+spec:
+  description: fw-client-pan-inside
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  type: Interface
+  members:
+    - node: srl-leaf-1
+      interface: ethernet-1-31
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-leaf-1-ethernet-1-32
+  namespace: clab-srl-leaf-spine-dcgw
+  labels:
+    eda.nokia.com/role: edge
+    firewall-spike: pbf
+spec:
+  description: fw-client-pan-inside-2 (PBF spike)
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  type: Interface
+  members:
+    - node: srl-leaf-1
+      interface: ethernet-1-32
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-leaf-4-ethernet-1-31
+  namespace: clab-srl-leaf-spine-dcgw
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: fw-pan-outside
+spec:
+  description: fw-client-pan-outside
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  type: Interface
+  members:
+    - node: srl-leaf-4
+      interface: ethernet-1-31
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-leaf-3-ethernet-1-31
+  namespace: clab-srl-leaf-spine-dcgw
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: fw-fg-inside
+spec:
+  description: fw-client-fg-inside
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  type: Interface
+  members:
+    - node: srl-leaf-3
+      interface: ethernet-1-31
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-leaf-2-ethernet-1-31
+  namespace: clab-srl-leaf-spine-dcgw
+  labels:
+    eda.nokia.com/role: edge
+    eda.nokia.com/vnet: fw-fg-outside
+spec:
+  description: fw-client-fg-outside
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  type: Interface
+  members:
+    - node: srl-leaf-2
+      interface: ethernet-1-31
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-spine-1-ethernet-1-11
+  namespace: clab-srl-leaf-spine-dcgw
+spec:
+  description: fortigate-2 port2 underlay
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  mtu: 1500
+  type: Interface
+  members:
+    - node: srl-spine-1
+      interface: ethernet-1-11
+      enabled: true
+---
+apiVersion: interfaces.eda.nokia.com/v1
+kind: Interface
+metadata:
+  name: srl-spine-2-ethernet-1-11
+  namespace: clab-srl-leaf-spine-dcgw
+spec:
+  description: fortigate-2 port3 underlay
+  enabled: true
+  encapType: "Null"
+  lldp: true
+  mtu: 1500
+  type: Interface
+  members:
+    - node: srl-spine-2
+      interface: ethernet-1-11
+      enabled: true

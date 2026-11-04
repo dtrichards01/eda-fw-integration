@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic/fake"
@@ -44,6 +45,32 @@ func TestUpsertReportAcceptsGoInts(t *testing.T) {
 		if err := s.UpsertReport(ctx, "ns", "fg", spec); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestListFirewallsReadsThePolicySwitches(t *testing.T) {
+	fw := func(name string, spec map[string]any) *unstructured.Unstructured {
+		return &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": group + "/" + version, "kind": "Firewall",
+			"metadata": map[string]any{"name": name, "namespace": "ns"},
+			"spec":     spec,
+		}}
+	}
+	dyn := fake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{firewallGVR: "FirewallList"},
+		fw("palo-alto", map[string]any{"vendor": "paloalto", "policyReport": "Enabled", "policyGeneration": "Enabled"}),
+		fw("fortigate", map[string]any{"vendor": "fortinet", "policyReport": "Disabled", "policyGeneration": "Enabled"}),
+		fw("fortigate-2", map[string]any{"vendor": "fortinet"}))
+	list, err := (&Store{dyn: dyn}).ListFirewalls(context.Background(), "ns")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][2]bool{}
+	for _, f := range list {
+		got[f.Name] = [2]bool{f.PolicyReport, f.PolicyGeneration}
+	}
+	if got["palo-alto"] != [2]bool{true, true} || got["fortigate"] != [2]bool{false, true} || got["fortigate-2"] != [2]bool{false, false} {
+		t.Fatalf("%v", got)
 	}
 }
 

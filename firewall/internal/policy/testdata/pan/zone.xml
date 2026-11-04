@@ -1,0 +1,16 @@
+<response status="success"><result><zone>
+  <entry name="inside">
+    <network>
+      <layer3>
+        <member>ethernet1/1</member>
+      </layer3>
+    </network>
+  </entry>
+  <entry name="outside">
+    <network>
+      <layer3>
+        <member>ethernet1/2</member>
+      </layer3>
+    </network>
+  </entry>
+</zone></result></response>

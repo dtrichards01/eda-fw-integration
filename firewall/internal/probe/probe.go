@@ -23,6 +23,8 @@ type Target struct {
 	Username string
 	Password string
 	Insecure bool
+	// OnCommit receives the job ID of each Palo Alto commit this target enqueues.
+	OnCommit func(job string)
 }
 
 // Result is what the vendor API returned. Passwords are never included.

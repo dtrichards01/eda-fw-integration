@@ -62,6 +62,11 @@ type FirewallInterfaceSpec struct {
 	// +eda:ui:title="BGP"
 	// +eda:ui:visibleif=`!isSet("spec.advanced")`
 	BGP *InterfaceBGPSpec `json:"bgp,omitempty"`
+	// Default route in this interface's virtual network towards the firewall.
+	// Inside classic interfaces only. Hidden while Advanced Networking is set.
+	// +eda:ui:title="Default Route"
+	// +eda:ui:visibleif=`!isSet("spec.advanced")`
+	DefaultRoute *DefaultRouteSpec `json:"defaultRoute,omitempty"`
 	// FortiGate underlay to a spine. The app creates the spine default
 	// interface, EVPN policy, default BGP group, and default BGP peer, and
 	// pushes the VXLAN services to the FortiGate. No virtual network is
@@ -92,6 +97,31 @@ type InterfaceBGPSpec struct {
 	PeerIP string `json:"peerIP,omitempty"`
 }
 
+// DefaultRouteSpec sends traffic with no more specific route in the virtual
+// network to the firewall.
+type DefaultRouteSpec struct {
+	// None adds no default route.
+	// FabricStatic: EDA adds 0.0.0.0/0 in the virtual network's router on the attachment leaf, next hop this firewall address.
+	// FirewallBGP: the firewall advertises 0.0.0.0/0 to this interface's fabric BGP peer only. It needs Configure Firewall,
+	// BGP, and a firewall routing context without management: a Palo Alto virtual router, or a FortiGate VDOM that is not
+	// the management VDOM. Otherwise the interface shows Blocked and nothing is written.
+	// +kubebuilder:default="None"
+	// +kubebuilder:validation:Enum=None;FabricStatic;FirewallBGP
+	// +eda:ui:title="Mode"
+	Mode string `json:"mode,omitempty"`
+	// FabricStatic: BFD to the firewall, so the leaf removes the route when the firewall stops answering.
+	// The firewall must run BFD on this interface.
+	// +eda:ui:title="BFD"
+	// +eda:ui:visibleif=`self.mode === "FabricStatic"`
+	BFD bool `json:"bfd,omitempty"`
+	// FirewallBGP: next hop of the static default route eda-default the app writes on the firewall, usually the
+	// outside fabric gateway. Empty writes no static route: the firewall's own static default is advertised.
+	// +kubebuilder:validation:Pattern=`^([0-9]{1,3}\.){3}[0-9]{1,3}$`
+	// +eda:ui:title="Firewall Next Hop"
+	// +eda:ui:visibleif=`self.mode === "FirewallBGP"`
+	FirewallNextHop string `json:"firewallNextHop,omitempty"`
+}
+
 // AdvancedNetworkingSpec is the FortiGate underlay to one spine port and
 // the EVPN services carried over it.
 type AdvancedNetworkingSpec struct {
@@ -107,6 +137,11 @@ type AdvancedNetworkingSpec struct {
 	// +eda:ui:autocomplete=`{"type":"eql","condition":"${node}","eql":".namespace.node{.name==\"${node}\"}.srl.interface.name"}`
 	// +eda:ui:title="Interface"
 	Interface string `json:"interface"`
+	// Default router on the spine that the underlay interface and BGP peer
+	// join. Empty uses the node name. A Fabric builds router-<node>.
+	// +eda:ui:autocomplete=`{"group":"routing.eda.nokia.com","version":"v1","resource":"defaultrouters"}`
+	// +eda:ui:title="Default Router"
+	DefaultRouter string `json:"defaultRouter,omitempty"`
 	// Null is untagged. dot1q puts the spine default interface on a VLAN.
 	// +kubebuilder:default="Null"
 	// +kubebuilder:validation:Enum=Null;dot1q
@@ -220,6 +255,32 @@ type FirewallInterfaceStatus struct {
 	Services []ServiceStatus `json:"services,omitempty"`
 	// +eda:ui:title="Message"
 	Message string `json:"message,omitempty"`
+	// Whether the firewall runs this spec, read back through the vendor API. Applied means the running
+	// config has it; Verified also needs the interface Up. Pending and Committing say what is missing.
+	// +eda:ui:title="Config State"
+	ConfigState string `json:"configState,omitempty"`
+	// +eda:ui:title="Config Detail"
+	ConfigDetail string `json:"configDetail,omitempty"`
+	// metadata.generation the config state was computed for.
+	// +eda:ui:title="Observed Generation"
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+	// Last Palo Alto commit job the collector enqueued.
+	// +eda:ui:title="Commit Job"
+	CommitJob string `json:"commitJob,omitempty"`
+	// +eda:ui:title="Applied At"
+	AppliedAt string `json:"appliedAt,omitempty"`
+	// When this generation started waiting for the firewall.
+	// +eda:ui:title="Pending Since"
+	PendingSince string `json:"pendingSince,omitempty"`
+	// The Default Route outcome. Configured: the fabric static route is requested. Advertised: the firewall
+	// sends 0.0.0.0/0 to this peer. Pending: written, not yet seen. Warning: works, see the detail.
+	// Blocked: the firewall routing context shares management, nothing is written.
+	// +eda:ui:title="Default Route"
+	// +eda:ui:render=`[{"condition":"field===\"Configured\"","color":"kpi_success","icon":"CheckCircleLtr","text":"Configured"},{"condition":"field===\"Advertised\"","color":"kpi_success","icon":"CheckCircleLtr","text":"Advertised"},{"condition":"field===\"Pending\"","color":"kpi_neutral","icon":"RemoveCircle","text":"Pending"},{"condition":"field===\"Warning\"","color":"kpi_warning","icon":"KpiStatusWarning","text":"Warning"},{"condition":"field===\"Blocked\"","color":"kpi_critical","icon":"AlarmCircle","text":"Blocked"}]`
+	DefaultRoute string `json:"defaultRoute,omitempty"`
+	// Why, with the reason code first.
+	// +eda:ui:title="Default Route Detail"
+	DefaultRouteDetail string `json:"defaultRouteDetail,omitempty"`
 }
 
 // ServiceStatus is one Advanced Networking service on the FortiGate.
@@ -252,6 +313,7 @@ type ServiceStatus struct {
 // +kubebuilder:printcolumn:name="Address",type=string,JSONPath=`.spec.address`
 // +kubebuilder:printcolumn:name="VNET",type=string,JSONPath=`.spec.attachment.virtualNetwork`
 // +kubebuilder:printcolumn:name="State",type=string,JSONPath=`.status.operationalState`
+// +kubebuilder:printcolumn:name="Config",type=string,JSONPath=`.status.configState`
 type FirewallInterface struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

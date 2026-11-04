@@ -1,0 +1,7 @@
+.nyc_output/
+.pytest_cache/
+__pycache__/
+.sign/
+*.lic
+*.key
+*.pem

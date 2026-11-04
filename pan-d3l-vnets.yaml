@@ -3,7 +3,9 @@
 #   firewall port -> routed interface (/30, leaf .1, firewall .2) in the zone VRF
 #   eBGP on the routed interface; the zone exports its local subnets only.
 # Inside and outside VRFs share no routes, so the firewall is the only path
-# between them. Each VRF has its own AS, so a route that crossed the firewall
+# between them. The zone routers are EVPNVXLAN although each VRF is on one
+# leaf: the Microsegmentation App puts group-based policy under the VRF's
+# bgp-evpn instance. Each VRF has its own route target, so nothing leaks. Each VRF has its own AS, so a route that crossed the firewall
 # does not carry the receiving VRF's AS.
 apiVersion: routingpolicies.eda.nokia.com/v1
 kind: Policy
@@ -30,7 +32,7 @@ spec:
     - name: pan-inside-vrf
       spec:
         description: Palo Alto inside zone VRF.
-        type: Simple
+        type: EVPNVXLAN
         routerID: 10.31.255.1
         nodeSelectors:
           - firewall-zone=inside,fabric=pan-d3l
@@ -132,7 +134,7 @@ spec:
     - name: pan-outside-vrf
       spec:
         description: Palo Alto outside zone VRF.
-        type: Simple
+        type: EVPNVXLAN
         routerID: 10.31.255.2
         nodeSelectors:
           - firewall-zone=outside,fabric=pan-d3l
@@ -234,7 +236,7 @@ spec:
     - name: fg-inside-vrf
       spec:
         description: FortiGate 1 inside zone VRF.
-        type: Simple
+        type: EVPNVXLAN
         routerID: 10.21.255.1
         nodeSelectors:
           - firewall-zone=inside,fabric=pan-d3l
@@ -336,7 +338,7 @@ spec:
     - name: fg-outside-vrf
       spec:
         description: FortiGate 1 outside zone VRF.
-        type: Simple
+        type: EVPNVXLAN
         routerID: 10.21.255.2
         nodeSelectors:
           - firewall-zone=outside,fabric=pan-d3l

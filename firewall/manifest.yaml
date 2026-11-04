@@ -7,7 +7,7 @@ spec:
   version: v1alpha1
   title: Firewalls
   description: Lab prototype for two firewall use cases. Not a product. Production EDA-to-firewall API is Push Pull Provider in EDA 26.12.1.
-  image: ghcr.io/dtrichards01/private-eda-registry/firewall:v1.3.10
+  image: ghcr.io/dtrichards01/private-eda-registry/firewall:v1.8.8
   author: dtrichards01
   gitPathPrefix: /
   supportedEndpoints:
@@ -95,6 +95,29 @@ spec:
         type: state
         trigger:
           kind: FirewallReport
+    - crd:
+        path: firewall/crds/firewall.eda.labs_firewallpolicyreports.yaml
+        schema: firewall/openapiv3/eda_oas_firewall.eda.labs_firewallpolicyreports.json
+        api:
+          expose: read
+        ui:
+          category: Firewalls
+          name: Firewall Policy Reports
+        names:
+          kind: FirewallPolicyReport
+          listKind: FirewallPolicyReportList
+          plural: firewallpolicyreports
+          singular: firewallpolicyreport
+    - script:
+        path: firewall/intents/firewallpolicyreport/config_intent.py
+        type: config
+        trigger:
+          kind: FirewallPolicyReport
+    - script:
+        path: firewall/intents/firewallpolicyreport/state_intent.py
+        type: state
+        trigger:
+          kind: FirewallPolicyReport
   dependencies:
     - file:
         path: firewall/api

@@ -1,0 +1,32 @@
+<response status="success"><result><address>
+  <entry name="client1">
+    <ip-netmask>10.31.1.10/32</ip-netmask>
+  </entry>
+  <entry name="client2">
+    <ip-netmask>10.31.2.10/32</ip-netmask>
+  </entry>
+  <entry name="eda-red-client">
+    <ip-netmask>10.31.1.10/32</ip-netmask>
+    <tag>
+      <member>eda-colour-red</member>
+    </tag>
+  </entry>
+  <entry name="eda-blue-client">
+    <ip-netmask>10.31.2.10/32</ip-netmask>
+    <tag>
+      <member>eda-colour-blue</member>
+    </tag>
+  </entry>
+  <entry name="eda-green-client">
+    <ip-netmask>10.21.1.10/32</ip-netmask>
+    <tag>
+      <member>eda-colour-green</member>
+    </tag>
+  </entry>
+  <entry name="eda-secure-prefix">
+    <ip-netmask>10.31.2.0/24</ip-netmask>
+    <tag>
+      <member>eda-colour-secure</member>
+    </tag>
+  </entry>
+</address></result></response>

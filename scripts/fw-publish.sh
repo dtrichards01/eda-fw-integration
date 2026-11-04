@@ -54,16 +54,22 @@ if [ "$seen" != 1 ]; then
   echo "catalog did not list $VERSION"
   exit 1
 fi
-$K -n eda-system delete appinstaller install-firewall-eda-labs --wait=true
-$K apply -f /tmp/05-install-$VERSION.yaml
-result=pending
-for i in $(seq 1 18); do
-  result=$($K -n eda-system get appinstaller install-firewall-eda-labs -o jsonpath='{.status.result}' 2>/dev/null || true)
-  echo "result=${result:-pending}"
-  if [ "$result" = "Completed" ] || [ "$result" = "Failed" ]; then
-    break
-  fi
-  sleep 10
+# The first install right after a push can fail reading a layer (unexpected EOF); a retry pulls it again.
+for try in 1 2 3; do
+  $K -n eda-system delete appinstaller install-firewall-eda-labs --wait=true --ignore-not-found
+  $K apply -f /tmp/05-install-$VERSION.yaml
+  result=pending
+  for i in $(seq 1 18); do
+    result=$($K -n eda-system get appinstaller install-firewall-eda-labs -o jsonpath='{.status.result}' 2>/dev/null || true)
+    echo "result=${result:-pending}"
+    if [ "$result" = "Completed" ] || [ "$result" = "Failed" ]; then
+      break
+    fi
+    sleep 10
+  done
+  [ "$result" = "Completed" ] && break
+  $K -n eda-system get appinstaller install-firewall-eda-labs -o jsonpath='{.status.error}{"\n"}'
+  sleep 20
 done
 $K -n eda-system get manifest firewall.eda.labs -o jsonpath='image={.spec.image}{"\n"}digest={.spec.appInfo.appImageDigest}{"\n"}'
 if [ "$result" != "Completed" ]; then

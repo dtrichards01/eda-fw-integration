@@ -74,6 +74,22 @@
                 }
               }
             },
+            "defaultRouter": {
+              "description": "Default router on the spine that the underlay interface and BGP peer\njoin. Empty uses the node name. A Fabric builds router-<node>.",
+              "type": "string",
+              "title": "Default Router",
+              "x-eda-nokia-com": {
+                "ui-auto-completes": [
+                  {
+                    "condition": "true",
+                    "type": "gvr",
+                    "group": "routing.eda.nokia.com",
+                    "version": "v1",
+                    "resource": "defaultrouters"
+                  }
+                ]
+              }
+            },
             "encapType": {
               "description": "Null is untagged. dot1q puts the spine default interface on a VLAN.",
               "type": "string",
@@ -346,6 +362,44 @@
           "type": "boolean",
           "title": "Configure Firewall"
         },
+        "defaultRoute": {
+          "description": "Default route in this interface's virtual network towards the firewall.\nInside classic interfaces only. Hidden while Advanced Networking is set.",
+          "type": "object",
+          "title": "Default Route",
+          "properties": {
+            "bfd": {
+              "description": "FabricStatic: BFD to the firewall, so the leaf removes the route when the firewall stops answering.\nThe firewall must run BFD on this interface.",
+              "type": "boolean",
+              "title": "BFD",
+              "x-eda-nokia-com": {
+                "ui-visible-if": "self.mode === \"FabricStatic\""
+              }
+            },
+            "firewallNextHop": {
+              "description": "FirewallBGP: next hop of the static default route eda-default the app writes on the firewall, usually the\noutside fabric gateway. Empty writes no static route: the firewall's own static default is advertised.",
+              "type": "string",
+              "title": "Firewall Next Hop",
+              "pattern": "^([0-9]{1,3}\\.){3}[0-9]{1,3}$",
+              "x-eda-nokia-com": {
+                "ui-visible-if": "self.mode === \"FirewallBGP\""
+              }
+            },
+            "mode": {
+              "description": "None adds no default route.\nFabricStatic: EDA adds 0.0.0.0/0 in the virtual network's router on the attachment leaf, next hop this firewall address.\nFirewallBGP: the firewall advertises 0.0.0.0/0 to this interface's fabric BGP peer only. It needs Configure Firewall,\nBGP, and a firewall routing context without management: a Palo Alto virtual router, or a FortiGate VDOM that is not\nthe management VDOM. Otherwise the interface shows Blocked and nothing is written.",
+              "type": "string",
+              "title": "Mode",
+              "default": "None",
+              "enum": [
+                "None",
+                "FabricStatic",
+                "FirewallBGP"
+              ]
+            }
+          },
+          "x-eda-nokia-com": {
+            "ui-visible-if": "!isSet(\"spec.advanced\")"
+          }
+        },
         "enabled": {
           "type": "boolean",
           "title": "Enabled",
@@ -433,10 +487,118 @@
           "type": "string",
           "title": "Admin State"
         },
+        "appliedAt": {
+          "type": "string",
+          "title": "Applied At"
+        },
         "attachmentName": {
           "description": "Leaf Interface resource created for this attachment.",
           "type": "string",
           "title": "Attachment"
+        },
+        "commitJob": {
+          "description": "Last Palo Alto commit job the collector enqueued.",
+          "type": "string",
+          "title": "Commit Job"
+        },
+        "configDetail": {
+          "type": "string",
+          "title": "Config Detail"
+        },
+        "configState": {
+          "description": "Whether the firewall runs this spec, read back through the vendor API. Applied means the running\nconfig has it; Verified also needs the interface Up. Pending and Committing say what is missing.",
+          "type": "string",
+          "title": "Config State",
+          "x-eda-nokia-com": {
+            "ui-render": [
+              {
+                "condition": "field===\"Verified\"",
+                "color": "kpi_success",
+                "icon": "ArrowUpCircle",
+                "text": "Verified"
+              },
+              {
+                "condition": "field===\"Applied\"",
+                "color": "kpi_success",
+                "icon": "ArrowUpCircle",
+                "text": "Applied"
+              },
+              {
+                "condition": "field===\"Committing\"",
+                "color": "kpi_warning",
+                "icon": "RemoveCircle",
+                "text": "Committing"
+              },
+              {
+                "condition": "field===\"Pending\"",
+                "color": "kpi_warning",
+                "icon": "RemoveCircle",
+                "text": "Pending"
+              },
+              {
+                "condition": "field===\"Removing\"",
+                "color": "kpi_warning",
+                "icon": "RemoveCircle",
+                "text": "Removing"
+              },
+              {
+                "condition": "field===\"Failed\"",
+                "color": "kpi_critical",
+                "icon": "ArrowDownCircle",
+                "text": "Failed"
+              },
+              {
+                "condition": "field===\"NotManaged\"",
+                "color": "kpi_warning",
+                "icon": "RemoveCircle",
+                "text": "Not managed"
+              }
+            ]
+          }
+        },
+        "defaultRoute": {
+          "description": "The Default Route outcome. Configured: the fabric static route is requested. Advertised: the firewall\nsends 0.0.0.0/0 to this peer. Pending: written, not yet seen. Warning: works, see the detail.\nBlocked: the firewall routing context shares management, nothing is written.",
+          "type": "string",
+          "title": "Default Route",
+          "x-eda-nokia-com": {
+            "ui-render": [
+              {
+                "condition": "field===\"Configured\"",
+                "color": "kpi_success",
+                "icon": "CheckCircleLtr",
+                "text": "Configured"
+              },
+              {
+                "condition": "field===\"Advertised\"",
+                "color": "kpi_success",
+                "icon": "CheckCircleLtr",
+                "text": "Advertised"
+              },
+              {
+                "condition": "field===\"Pending\"",
+                "color": "kpi_neutral",
+                "icon": "RemoveCircle",
+                "text": "Pending"
+              },
+              {
+                "condition": "field===\"Warning\"",
+                "color": "kpi_warning",
+                "icon": "KpiStatusWarning",
+                "text": "Warning"
+              },
+              {
+                "condition": "field===\"Blocked\"",
+                "color": "kpi_critical",
+                "icon": "AlarmCircle",
+                "text": "Blocked"
+              }
+            ]
+          }
+        },
+        "defaultRouteDetail": {
+          "description": "Why, with the reason code first.",
+          "type": "string",
+          "title": "Default Route Detail"
         },
         "message": {
           "type": "string",
@@ -445,6 +607,12 @@
         "observedAddress": {
           "type": "string",
           "title": "Observed Address"
+        },
+        "observedGeneration": {
+          "description": "metadata.generation the config state was computed for.",
+          "type": "integer",
+          "format": "int64",
+          "title": "Observed Generation"
         },
         "operationalState": {
           "description": "Up when the port is up. When this interface has BGP, Up also requires that session to be established.",
@@ -478,6 +646,11 @@
               }
             ]
           }
+        },
+        "pendingSince": {
+          "description": "When this generation started waiting for the firewall.",
+          "type": "string",
+          "title": "Pending Since"
         },
         "services": {
           "description": "Advanced Networking services as resolved from the bridge domain.",

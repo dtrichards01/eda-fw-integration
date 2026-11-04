@@ -26,6 +26,26 @@ HEALTH = [
     {"condition": "field===40", "color": "kpi_major", "icon": "AlarmCircle", "text": "40 · API login failed"},
     {"condition": "field===0", "color": "kpi_critical", "icon": "ArrowDownCircle", "text": "0 · unreachable or unknown"},
 ]
+SOURCE_HEALTH = [
+    {"condition": "field===\"OK\"", "color": "kpi_success", "icon": "ArrowUpCircle", "text": "OK"},
+    {"condition": "field===\"STALE_SOURCE\"", "color": "kpi_major", "icon": "AlarmCircle", "text": "Stale source"},
+    {"condition": "field===\"UNAVAILABLE\"", "color": "kpi_critical", "icon": "ArrowDownCircle", "text": "Unavailable"},
+]
+CLASSIFICATION = [
+    {"condition": "field===\"FABRIC_ENFORCEABLE\"", "color": "kpi_success", "icon": "ArrowUpCircle", "text": "Fabric enforceable"},
+    {"condition": "field===\"FABRIC_ENFORCEABLE_DENY\"", "color": "kpi_success", "icon": "ArrowUpCircle", "text": "Fabric enforceable deny"},
+    {"condition": "field===\"NGFW_REQUIRED\"", "color": "kpi_major", "icon": "AlarmCircle", "text": "NGFW required"},
+    {"condition": "field===\"UNSUPPORTED\"", "color": "kpi_warning", "icon": "RemoveCircle", "text": "Unsupported"},
+]
+CONFIG_STATE = [
+    {"condition": "field===\"Verified\"", "color": "kpi_success", "icon": "ArrowUpCircle", "text": "Verified"},
+    {"condition": "field===\"Applied\"", "color": "kpi_success", "icon": "ArrowUpCircle", "text": "Applied"},
+    {"condition": "field===\"Committing\"", "color": "kpi_warning", "icon": "RemoveCircle", "text": "Committing"},
+    {"condition": "field===\"Pending\"", "color": "kpi_warning", "icon": "RemoveCircle", "text": "Pending"},
+    {"condition": "field===\"Removing\"", "color": "kpi_warning", "icon": "RemoveCircle", "text": "Removing"},
+    {"condition": "field===\"Failed\"", "color": "kpi_critical", "icon": "ArrowDownCircle", "text": "Failed"},
+    {"condition": "field===\"NotManaged\"", "color": "kpi_warning", "icon": "RemoveCircle", "text": "Not managed"},
+]
 INVENTORY = ".namespace.resources.cr.firewall_eda_labs.v1alpha1.firewallinventory"
 
 
@@ -71,6 +91,12 @@ def walk(schema, in_interface=False):
             hints(props["operationalState"])["ui-render"] = RENDER
             if "health" in props:
                 hints(props["health"])["ui-render"] = HEALTH
+        if "configState" in props:
+            hints(props["configState"])["ui-render"] = CONFIG_STATE
+        if "sourceHealth" in props:
+            hints(props["sourceHealth"])["ui-render"] = SOURCE_HEALTH
+        if "classification" in props and "candidate" in props:
+            hints(props["classification"])["ui-render"] = CLASSIFICATION
         if "node" in props and "interface" in props:
             add_complete(props["interface"], NODE_INTERFACES)
         if "firewall" in props and "side" in props:

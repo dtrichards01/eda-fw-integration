@@ -59,6 +59,9 @@ def process_state_cr(cr):
         }
         if nic.get("services") is not None:
             nic_status["services"] = nic.get("services")
+        for key in ("configState", "configDetail", "commitJob", "appliedAt", "pendingSince", "observedGeneration"):
+            if nic.get(key) is not None:
+                nic_status[key] = nic.get(key)
         eda.update_cr(schema=_schema("FirewallInterface"), name=name, status=nic_status)
 
 

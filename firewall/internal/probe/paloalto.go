@@ -29,7 +29,7 @@ func pollPaloAlto(ctx context.Context, client *http.Client, target Target, resul
 	result.Model = xmlText(info, "model")
 	result.License = "not-required"
 	result.Message = "API ok"
-	ifaces, err := panOp(ctx, client, target, key, "<show><interface>hardware</interface></show>")
+	ifaces, err := panOp(ctx, client, target, key, "<show><interface>all</interface></show>")
 	if err == nil {
 		result.Ifaces = panInterfaces(ifaces)
 		result.Ports = panPorts(result.Ifaces)
@@ -133,6 +133,11 @@ func panGet(ctx context.Context, client *http.Client, rawURL string, q url.Value
 	}
 	resp, err := client.Do(req)
 	if err != nil {
+		// The request URL carries the password or API key in its query.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
 		return "", fmt.Errorf("%w: %s", errUnreachable, err.Error())
 	}
 	defer resp.Body.Close()
@@ -179,9 +184,25 @@ func panInterfaces(body string) []Iface {
 	var current *Iface
 	var field string
 	var out []Iface
+	index := map[string]int{}
+	// "show interface all" lists a port under hw with its state and again
+	// under ifnet with its running address and zone.
 	flush := func() {
 		if current != nil && current.Name != "" {
-			out = append(out, *current)
+			if i, ok := index[current.Name]; ok {
+				if out[i].Address == "" {
+					out[i].Address = current.Address
+				}
+				if out[i].Oper == "" {
+					out[i].Oper = current.Oper
+				}
+				if out[i].Zone == "" {
+					out[i].Zone = current.Zone
+				}
+			} else {
+				index[current.Name] = len(out)
+				out = append(out, *current)
+			}
 		}
 		current = nil
 	}
@@ -371,7 +392,50 @@ func panCommitChanges(ctx context.Context, client *http.Client, target Target, k
 	if !panSuccess(body) {
 		return fmt.Errorf("palo alto API commit failed: %s", panDetail(body))
 	}
+	if job := xmlText(body, "job"); job != "" && target.OnCommit != nil {
+		target.OnCommit(job)
+	}
 	return nil
+}
+
+// CommitJob is one Palo Alto commit job. Status is PEND, ACT or FIN; Result
+// is OK or FAIL once finished.
+type CommitJob struct {
+	ID     string
+	Status string
+	Result string
+	Detail string
+}
+
+// PaloAltoJob reads one commit job. Read-only.
+func PaloAltoJob(ctx context.Context, target Target, id string) (CommitJob, error) {
+	out := CommitJob{ID: id}
+	for _, r := range id {
+		if r < '0' || r > '9' {
+			return out, fmt.Errorf("job id %q", id)
+		}
+	}
+	client, err := apiClient(target)
+	if err != nil {
+		return out, err
+	}
+	key, err := panKey(ctx, client, target)
+	if err != nil {
+		return out, err
+	}
+	body, err := panOp(ctx, client, target, key, "<show><jobs><id>"+id+"</id></jobs></show>")
+	if err != nil {
+		return out, err
+	}
+	return parsePanJob(id, body), nil
+}
+
+func parsePanJob(id, body string) CommitJob {
+	out := CommitJob{ID: id, Status: xmlText(body, "status"), Result: xmlText(body, "result")}
+	if out.Result == "FAIL" {
+		out.Detail = panDetail(xmlText(body, "details"))
+	}
+	return out
 }
 
 func panConfig(ctx context.Context, client *http.Client, target Target, key, action, xpath, element string) (string, error) {

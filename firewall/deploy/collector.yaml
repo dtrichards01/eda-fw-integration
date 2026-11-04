@@ -22,7 +22,13 @@ rules:
     resources: ["secrets"]
     verbs: ["get", "list"]
   - apiGroups: ["services.eda.nokia.com"]
-    resources: ["bridgedomains"]
+    resources: ["bridgedomains", "virtualnetworks"]
+    verbs: ["get", "list"]
+  - apiGroups: ["firewall.eda.labs"]
+    resources: ["firewallpolicyreports"]
+    verbs: ["get", "list", "create", "update", "delete"]
+  - apiGroups: ["microsegmentation.eda.nokia.com"]
+    resources: ["grouptags", "associationpolicies"]
     verbs: ["get", "list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -58,7 +64,7 @@ spec:
         - name: ghcr-dtrichards01
       containers:
         - name: fwstatus
-          image: ghcr.io/dtrichards01/private-eda-registry/fwstatus:v1.3.13
+          image: ghcr.io/dtrichards01/private-eda-registry/fwstatus:v1.8.8
           args: ["-all-namespaces", "-interval", "30s"]
           resources:
             requests:

@@ -1,0 +1,1328 @@
+{
+  "type": "object",
+  "title": "Firewall Policy Report",
+  "properties": {
+    "apiVersion": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "firewall": {
+          "type": "string",
+          "description": "The Firewall this report belongs to. Set by the collector: one report per Firewall, of the same name.",
+          "x-eda-nokia-com": {
+            "ui-title": "Firewall",
+            "ui-order-priority": 10,
+            "ui-category": "Overview"
+          }
+        },
+        "sourceHealth": {
+          "type": "string",
+          "description": "OK: a complete, consistent read. STALE_SOURCE: the read failed or a commit landed during it; the last good translation is kept. UNAVAILABLE: no policy reader for this vendor yet.",
+          "enum": [
+            "OK",
+            "STALE_SOURCE",
+            "UNAVAILABLE"
+          ],
+          "x-eda-nokia-com": {
+            "ui-title": "Source Health",
+            "ui-order-priority": 20,
+            "ui-category": "Overview",
+            "ui-render": [
+              {
+                "condition": "field===\"OK\"",
+                "color": "kpi_success",
+                "icon": "CheckCircleLtr",
+                "text": "OK"
+              },
+              {
+                "condition": "field===\"STALE_SOURCE\"",
+                "color": "kpi_warning",
+                "icon": "AlarmCircle",
+                "text": "Stale"
+              },
+              {
+                "condition": "field===\"UNAVAILABLE\"",
+                "color": "kpi_neutral",
+                "icon": "RemoveCircle",
+                "text": "Unavailable"
+              }
+            ]
+          }
+        },
+        "generation": {
+          "type": "string",
+          "description": "The result of the Firewall's Policy Generation switch, which is set on the Firewall. Enabled: the policy is built. Disabled: preview only. Blocked: a fabric prerequisite is missing. Rejected: EDA refused the transaction; retried after 15 minutes.",
+          "enum": [
+            "Enabled",
+            "Disabled",
+            "Blocked",
+            "Rejected"
+          ],
+          "x-eda-nokia-com": {
+            "ui-title": "Generation",
+            "ui-order-priority": 30,
+            "ui-category": "Overview",
+            "ui-render": [
+              {
+                "condition": "field===\"Enabled\"",
+                "color": "kpi_success",
+                "icon": "CheckCircleLtr",
+                "text": "Enabled"
+              },
+              {
+                "condition": "field===\"Disabled\"",
+                "color": "kpi_neutral",
+                "icon": "ToggleOff",
+                "text": "Disabled"
+              },
+              {
+                "condition": "field===\"Blocked\"",
+                "color": "kpi_warning",
+                "icon": "KpiStatusWarning",
+                "text": "Blocked"
+              },
+              {
+                "condition": "field===\"Rejected\"",
+                "color": "kpi_critical",
+                "icon": "AlarmCircle",
+                "text": "Rejected"
+              }
+            ]
+          }
+        },
+        "message": {
+          "type": "string",
+          "description": "Why the read or the generation is not OK.",
+          "x-eda-nokia-com": {
+            "ui-title": "Message",
+            "ui-order-priority": 40,
+            "ui-category": "Overview"
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Report-wide reasons.",
+          "x-eda-nokia-com": {
+            "ui-title": "Reasons",
+            "ui-order-priority": 50,
+            "ui-category": "Overview"
+          }
+        },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "rules": {
+              "type": "integer",
+              "description": "Every rule in the vsys or VDOM, exported or not.",
+              "x-eda-nokia-com": {
+                "ui-title": "Rules",
+                "ui-order-priority": 10
+              }
+            },
+            "exported": {
+              "type": "integer",
+              "description": "Rules carrying the export tag. Only these are evaluated and listed.",
+              "x-eda-nokia-com": {
+                "ui-title": "Exported",
+                "ui-order-priority": 20
+              }
+            },
+            "eligible": {
+              "type": "integer",
+              "description": "Exported rules that passed every check.",
+              "x-eda-nokia-com": {
+                "ui-title": "Eligible",
+                "ui-order-priority": 30
+              }
+            },
+            "fabricEnforceable": {
+              "type": "integer",
+              "description": "Allow rules the fabric enforces.",
+              "x-eda-nokia-com": {
+                "ui-title": "Fabric Allow",
+                "ui-order-priority": 40
+              }
+            },
+            "fabricEnforceableDeny": {
+              "type": "integer",
+              "description": "Deny rules the fabric enforces.",
+              "x-eda-nokia-com": {
+                "ui-title": "Fabric Deny",
+                "ui-order-priority": 50
+              }
+            },
+            "ngfwRequired": {
+              "type": "integer",
+              "description": "Rules that need firewall inspection (App-ID, User-ID, URL, HIP, profiles).",
+              "x-eda-nokia-com": {
+                "ui-title": "NGFW Required",
+                "ui-order-priority": 60
+              }
+            },
+            "unsupported": {
+              "type": "integer",
+              "description": "Rules that cannot be translated. Each rule says why.",
+              "x-eda-nokia-com": {
+                "ui-title": "Unsupported",
+                "ui-order-priority": 70
+              }
+            },
+            "steered": {
+              "type": "integer",
+              "description": "Subnet pairs of rules tagged eda-watch that can be sent through the firewall.",
+              "x-eda-nokia-com": {
+                "ui-title": "Steered",
+                "ui-order-priority": 80
+              }
+            }
+          },
+          "description": "Rule counts.",
+          "x-eda-nokia-com": {
+            "ui-title": "Summary",
+            "ui-order-priority": 60,
+            "ui-category": "Overview"
+          }
+        },
+        "virtualNetworks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Where the policy is applied: the virtual networks where the operator's AssociationPolicies attach the GroupTags the translation uses.",
+          "x-eda-nokia-com": {
+            "ui-title": "Virtual Networks",
+            "ui-order-priority": 70,
+            "ui-category": "Overview"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "position": {
+                "type": "integer",
+                "description": "Place in the rulebase.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Position",
+                  "ui-order-priority": 10
+                }
+              },
+              "name": {
+                "type": "string",
+                "description": "Firewall rule name.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Name",
+                  "ui-order-priority": 20
+                }
+              },
+              "classification": {
+                "type": "string",
+                "description": "FABRIC_ENFORCEABLE, FABRIC_ENFORCEABLE_DENY, NGFW_REQUIRED or UNSUPPORTED.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Classification",
+                  "ui-order-priority": 30,
+                  "ui-render": [
+                    {
+                      "condition": "field===\"FABRIC_ENFORCEABLE\"",
+                      "color": "kpi_success",
+                      "icon": "CheckCircleLtr",
+                      "text": "Fabric allow"
+                    },
+                    {
+                      "condition": "field===\"FABRIC_ENFORCEABLE_DENY\"",
+                      "color": "kpi_success",
+                      "icon": "CheckCircleLtr",
+                      "text": "Fabric deny"
+                    },
+                    {
+                      "condition": "field===\"NGFW_REQUIRED\"",
+                      "color": "kpi_neutral",
+                      "icon": "RemoveCircle",
+                      "text": "NGFW required"
+                    },
+                    {
+                      "condition": "field===\"UNSUPPORTED\"",
+                      "color": "kpi_neutral",
+                      "icon": "RemoveCircle",
+                      "text": "Unsupported"
+                    }
+                  ]
+                }
+              },
+              "translationState": {
+                "type": "string",
+                "description": "DISCOVERED (disabled rule), EVALUATED (checked, not translated), PROPOSED (passed every check), VALIDATED (translated into entries).",
+                "x-eda-nokia-com": {
+                  "ui-title": "Translation",
+                  "ui-order-priority": 40,
+                  "ui-render": [
+                    {
+                      "condition": "field===\"VALIDATED\"",
+                      "color": "kpi_success",
+                      "icon": "CheckCircleLtr",
+                      "text": "Validated"
+                    }
+                  ]
+                }
+              },
+              "derivedEntries": {
+                "type": "integer",
+                "description": "MicroSegmentationPolicy entries the rule produced.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Entries",
+                  "ui-order-priority": 50
+                }
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Why the rule is not translated.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Reasons",
+                  "ui-order-priority": 60
+                }
+              },
+              "action": {
+                "type": "string",
+                "description": "allow, deny or drop (Palo Alto); accept or deny (FortiGate).",
+                "x-eda-nokia-com": {
+                  "ui-title": "Action",
+                  "ui-order-priority": 70
+                }
+              },
+              "source": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Source objects.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Source",
+                  "ui-order-priority": 80
+                }
+              },
+              "destination": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Destination objects.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Destination",
+                  "ui-order-priority": 90
+                }
+              },
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Services resolved to protocol and ports.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Services",
+                  "ui-order-priority": 100
+                }
+              },
+              "applications": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "App-IDs. Anything but any needs the firewall.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Applications",
+                  "ui-order-priority": 110
+                }
+              },
+              "from": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Firewall source zones. Informational, not translated.",
+                "x-eda-nokia-com": {
+                  "ui-title": "From Zones",
+                  "ui-order-priority": 120
+                }
+              },
+              "to": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Firewall destination zones. Informational, not translated.",
+                "x-eda-nokia-com": {
+                  "ui-title": "To Zones",
+                  "ui-order-priority": 130
+                }
+              },
+              "enabled": {
+                "type": "boolean",
+                "description": "The rule is enabled on the firewall.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Enabled",
+                  "ui-order-priority": 140
+                }
+              },
+              "eligible": {
+                "type": "boolean",
+                "description": "The rule passed every check.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Eligible",
+                  "ui-order-priority": 150
+                }
+              },
+              "candidate": {
+                "type": "string",
+                "description": "What the rule would be once identity or scope resolves. Empty when nothing on the EDA side can make it translate.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Candidate",
+                  "ui-order-priority": 160
+                }
+              },
+              "inspectionRequirement": {
+                "type": "string",
+                "description": "FABRIC, NGFW or UNSUPPORTED: where the rule can be enforced.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Inspection",
+                  "ui-order-priority": 170
+                }
+              },
+              "requires": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Capabilities the rule needs, checked against the compatibility profile.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Requires",
+                  "ui-order-priority": 180
+                }
+              },
+              "id": {
+                "type": "string",
+                "description": "Firewall rule UUID.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Rule ID",
+                  "ui-order-priority": 190,
+                  "ui-advanced": true
+                }
+              },
+              "pathRequirement": {
+                "type": "boolean",
+                "description": "Reserved: traffic must cross the firewall. Not managed yet.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Path Required",
+                  "ui-order-priority": 200,
+                  "ui-advanced": true
+                }
+              },
+              "pathState": {
+                "type": "string",
+                "description": "Reserved for firewall path steering. Always NOT_MANAGED.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Path State",
+                  "ui-order-priority": 210,
+                  "ui-advanced": true
+                }
+              },
+              "bypassAuthorisation": {
+                "type": "string",
+                "description": "Reserved for firewall bypass. Always NOT_AUTHORISED.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Bypass",
+                  "ui-order-priority": 220,
+                  "ui-advanced": true
+                }
+              }
+            }
+          },
+          "description": "Every exported rule in rulebase order, with its classification and reasons.",
+          "x-eda-nokia-com": {
+            "ui-title": "Rules",
+            "ui-order-priority": 100,
+            "ui-category": "Policy"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "addressGroup": {
+                "type": "string",
+                "description": "The firewall address group.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Address Group",
+                  "ui-order-priority": 10
+                }
+              },
+              "groupTag": {
+                "type": "string",
+                "description": "The GroupTag of exactly the same name.",
+                "x-eda-nokia-com": {
+                  "ui-title": "GroupTag",
+                  "ui-order-priority": 20
+                }
+              },
+              "state": {
+                "type": "string",
+                "description": "RESOLVED: usable in rules. UNRESOLVED: see reasons. NO_GROUPTAG: the name cannot be a GroupTag (upper case or invalid), so its rules are rejected. EMPTY_MEMBERSHIP.",
+                "x-eda-nokia-com": {
+                  "ui-title": "State",
+                  "ui-order-priority": 30,
+                  "ui-render": [
+                    {
+                      "condition": "field===\"RESOLVED\"",
+                      "color": "kpi_success",
+                      "icon": "CheckCircleLtr",
+                      "text": "Resolved"
+                    },
+                    {
+                      "condition": "field===\"UNRESOLVED\"",
+                      "color": "kpi_warning",
+                      "icon": "KpiStatusWarning",
+                      "text": "Unresolved"
+                    },
+                    {
+                      "condition": "field===\"NO_GROUPTAG\"",
+                      "color": "kpi_critical",
+                      "icon": "AlarmCircle",
+                      "text": "No GroupTag"
+                    },
+                    {
+                      "condition": "field===\"EMPTY_MEMBERSHIP\"",
+                      "color": "kpi_warning",
+                      "icon": "KpiStatusWarning",
+                      "text": "Empty"
+                    }
+                  ]
+                }
+              },
+              "tagSource": {
+                "type": "string",
+                "description": "Who makes the GroupTag: derived (this report), operator (an existing GroupTag), or firewall:<name> (another firewall). Empty when there is none.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Tag Source",
+                  "ui-order-priority": 40
+                }
+              },
+              "dynamic": {
+                "type": "boolean",
+                "description": "A dynamic group, whose members come from a tag filter.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Dynamic",
+                  "ui-order-priority": 50
+                }
+              },
+              "filter": {
+                "type": "string",
+                "description": "The dynamic group's tag filter.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Filter",
+                  "ui-order-priority": 60
+                }
+              },
+              "virtualNetworks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Where the operator's AssociationPolicies attach the GroupTag.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Virtual Networks",
+                  "ui-order-priority": 70
+                }
+              },
+              "members": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Address object or registered IP.",
+                      "x-eda-nokia-com": {
+                        "ui-title": "Name",
+                        "ui-order-priority": 10
+                      }
+                    },
+                    "type": {
+                      "type": "string",
+                      "description": "address-object or registered-ip.",
+                      "x-eda-nokia-com": {
+                        "ui-title": "Type",
+                        "ui-order-priority": 20
+                      }
+                    },
+                    "address": {
+                      "type": "string",
+                      "description": "The prefix the member resolves to.",
+                      "x-eda-nokia-com": {
+                        "ui-title": "Address",
+                        "ui-order-priority": 30
+                      }
+                    },
+                    "state": {
+                      "type": "string",
+                      "description": "IN_SCOPE: equals an IRB or routed subnet whose attachments carry only this GroupTag. HOST_NOT_SUPPORTED: a /32. NOT_AN_ATTACHMENT_SUBNET, SPLIT_ACROSS_TAGS, OUTSIDE_TAG_TARGETS, UNMANAGED, AMBIGUOUS_SCOPE, UNRESOLVED.",
+                      "x-eda-nokia-com": {
+                        "ui-title": "State",
+                        "ui-order-priority": 40,
+                        "ui-render": [
+                          {
+                            "condition": "field===\"IN_SCOPE\"",
+                            "color": "kpi_success",
+                            "icon": "CheckCircleLtr",
+                            "text": "In scope"
+                          }
+                        ]
+                      }
+                    },
+                    "virtualNetworks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Virtual networks whose subnet the member equals.",
+                      "x-eda-nokia-com": {
+                        "ui-title": "Virtual Networks",
+                        "ui-order-priority": 50
+                      }
+                    }
+                  }
+                },
+                "description": "Each member and its check.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Members",
+                  "ui-order-priority": 80
+                }
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Why the group does not resolve.",
+                "x-eda-nokia-com": {
+                  "ui-title": "Reasons",
+                  "ui-order-priority": 90
+                }
+              }
+            }
+          },
+          "description": "Every address group an exported rule names, mapped to its GroupTag.",
+          "x-eda-nokia-com": {
+            "ui-title": "Groups",
+            "ui-order-priority": 110,
+            "ui-category": "Policy"
+          }
+        },
+        "derived": {
+          "type": "object",
+          "properties": {
+            "policy": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The one MicroSegmentationPolicy for this firewall, fw-<firewall>.",
+                  "x-eda-nokia-com": {
+                    "ui-title": "Name",
+                    "ui-order-priority": 10
+                  }
+                },
+                "virtualNetworks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Where the policy is applied.",
+                  "x-eda-nokia-com": {
+                    "ui-title": "Virtual Networks",
+                    "ui-order-priority": 20
+                  }
+                },
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "rule": {
+                        "type": "string",
+                        "description": "Firewall rule the entry comes from.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Rule",
+                          "ui-order-priority": 10
+                        }
+                      },
+                      "sourceGroupTag": {
+                        "type": "string",
+                        "description": "Source GroupTag.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Source GroupTag",
+                          "ui-order-priority": 20
+                        }
+                      },
+                      "destinationGroupTag": {
+                        "type": "string",
+                        "description": "Destination GroupTag.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Destination GroupTag",
+                          "ui-order-priority": 30
+                        }
+                      },
+                      "protocol": {
+                        "type": "string",
+                        "description": "TCP or UDP. Empty matches every IPv4 protocol.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Protocol",
+                          "ui-order-priority": 40
+                        }
+                      },
+                      "destinationPortNumber": {
+                        "type": "integer",
+                        "description": "Destination port.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Destination Port",
+                          "ui-order-priority": 50
+                        }
+                      },
+                      "destinationPortRange": {
+                        "type": "string",
+                        "description": "Destination port range.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Destination Ports",
+                          "ui-order-priority": 60
+                        }
+                      },
+                      "sourcePortNumber": {
+                        "type": "integer",
+                        "description": "Source port.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Source Port",
+                          "ui-order-priority": 70
+                        }
+                      },
+                      "sourcePortRange": {
+                        "type": "string",
+                        "description": "Source port range.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Source Ports",
+                          "ui-order-priority": 80
+                        }
+                      },
+                      "forward": {
+                        "type": "string",
+                        "description": "Accept or Drop.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Forward",
+                          "ui-order-priority": 90
+                        }
+                      },
+                      "bidirectional": {
+                        "type": "boolean",
+                        "description": "Also matches return traffic. Set for Accept, as on a stateful firewall; never for Drop.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Bidirectional",
+                          "ui-order-priority": 100
+                        }
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Entry description.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Description",
+                          "ui-order-priority": 110
+                        }
+                      },
+                      "ruleId": {
+                        "type": "string",
+                        "description": "Firewall rule UUID.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Rule ID",
+                          "ui-order-priority": 120,
+                          "ui-advanced": true
+                        }
+                      }
+                    }
+                  },
+                  "description": "Policy entries in rule order.",
+                  "x-eda-nokia-com": {
+                    "ui-title": "Entries",
+                    "ui-order-priority": 30
+                  }
+                }
+              },
+              "description": "The MicroSegmentationPolicy built when generation is Enabled.",
+              "x-eda-nokia-com": {
+                "ui-title": "Policy",
+                "ui-order-priority": 10
+              }
+            },
+            "groupTags": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "GroupTag name.",
+                    "x-eda-nokia-com": {
+                      "ui-title": "Name",
+                      "ui-order-priority": 10
+                    }
+                  },
+                  "addressGroup": {
+                    "type": "string",
+                    "description": "Firewall group it is made from.",
+                    "x-eda-nokia-com": {
+                      "ui-title": "Address Group",
+                      "ui-order-priority": 20
+                    }
+                  }
+                }
+              },
+              "description": "GroupTags this report builds: every lower-case group an exported rule names that has no operator GroupTag.",
+              "x-eda-nokia-com": {
+                "ui-title": "GroupTags",
+                "ui-order-priority": 20
+              }
+            },
+            "steering": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "rule": {
+                    "type": "string",
+                    "description": "Firewall rule tagged eda-watch.",
+                    "x-eda-nokia-com": {
+                      "ui-title": "Rule",
+                      "ui-order-priority": 10
+                    }
+                  },
+                  "state": {
+                    "type": "string",
+                    "description": "STEERED: both directions go through the firewall when generation is Enabled. REFUSED: see reasons.",
+                    "x-eda-nokia-com": {
+                      "ui-title": "State",
+                      "ui-order-priority": 20,
+                      "ui-render": [
+                        {
+                          "condition": "field===\"STEERED\"",
+                          "color": "kpi_success",
+                          "icon": "CheckCircleLtr",
+                          "text": "Steered"
+                        },
+                        {
+                          "condition": "field===\"REFUSED\"",
+                          "color": "kpi_warning",
+                          "icon": "KpiStatusWarning",
+                          "text": "Refused"
+                        }
+                      ]
+                    }
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "prefix": {
+                        "type": "string",
+                        "description": "The whole IRB or routed subnet.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Subnet",
+                          "ui-order-priority": 10
+                        }
+                      },
+                      "virtualNetwork": {
+                        "type": "string",
+                        "description": "Virtual network of the subnet.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Virtual Network",
+                          "ui-order-priority": 20
+                        }
+                      },
+                      "gateway": {
+                        "type": "string",
+                        "description": "The IRB or routed interface that routes it, irbinterface/<name> or routedinterface/<name>.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Gateway",
+                          "ui-order-priority": 30
+                        }
+                      }
+                    },
+                    "description": "Source subnet.",
+                    "x-eda-nokia-com": {
+                      "ui-title": "Source",
+                      "ui-order-priority": 30
+                    }
+                  },
+                  "destination": {
+                    "type": "object",
+                    "properties": {
+                      "prefix": {
+                        "type": "string",
+                        "description": "The whole IRB or routed subnet.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Subnet",
+                          "ui-order-priority": 10
+                        }
+                      },
+                      "virtualNetwork": {
+                        "type": "string",
+                        "description": "Virtual network of the subnet.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Virtual Network",
+                          "ui-order-priority": 20
+                        }
+                      },
+                      "gateway": {
+                        "type": "string",
+                        "description": "The IRB or routed interface that routes it, irbinterface/<name> or routedinterface/<name>.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Gateway",
+                          "ui-order-priority": 30
+                        }
+                      }
+                    },
+                    "description": "Destination subnet.",
+                    "x-eda-nokia-com": {
+                      "ui-title": "Destination",
+                      "ui-order-priority": 40
+                    }
+                  },
+                  "router": {
+                    "type": "string",
+                    "description": "The router (VRF) both subnets are on.",
+                    "x-eda-nokia-com": {
+                      "ui-title": "Router",
+                      "ui-order-priority": 50
+                    }
+                  },
+                  "nextHop": {
+                    "type": "string",
+                    "description": "The firewall interface address on that router.",
+                    "x-eda-nokia-com": {
+                      "ui-title": "Next Hop",
+                      "ui-order-priority": 60
+                    }
+                  },
+                  "hopNode": {
+                    "type": "string",
+                    "description": "Leaf the firewall interface is attached to.",
+                    "x-eda-nokia-com": {
+                      "ui-title": "Next Hop Node",
+                      "ui-order-priority": 70
+                    }
+                  },
+                  "reasons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Why the pair is not steered.",
+                    "x-eda-nokia-com": {
+                      "ui-title": "Reasons",
+                      "ui-order-priority": 80
+                    }
+                  },
+                  "ruleId": {
+                    "type": "string",
+                    "description": "Firewall rule UUID.",
+                    "x-eda-nokia-com": {
+                      "ui-title": "Rule ID",
+                      "ui-order-priority": 90,
+                      "ui-advanced": true
+                    }
+                  }
+                }
+              },
+              "description": "Policy-based routing through the firewall for rules tagged eda-watch: one row per source and destination subnet pair, both directions, whole subnets only, same router only. Built as one Configlet per leaf when generation is Enabled.",
+              "x-eda-nokia-com": {
+                "ui-title": "Steering",
+                "ui-order-priority": 25
+              }
+            },
+            "blockers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Fabric prerequisites that are missing. With any, generation is Blocked.",
+              "x-eda-nokia-com": {
+                "ui-title": "Blockers",
+                "ui-order-priority": 30
+              }
+            },
+            "hash": {
+              "type": "string",
+              "description": "Hash of this translation, computed by the collector. Status Derived Hash takes the same value once EDA committed it.",
+              "x-eda-nokia-com": {
+                "ui-title": "Hash",
+                "ui-order-priority": 40
+              }
+            },
+            "profile": {
+              "type": "string",
+              "description": "Compatibility profile used.",
+              "x-eda-nokia-com": {
+                "ui-title": "Profile",
+                "ui-order-priority": 50
+              }
+            }
+          },
+          "description": "The translation: the GroupTags and the MicroSegmentationPolicy.",
+          "x-eda-nokia-com": {
+            "ui-title": "Derived",
+            "ui-order-priority": 120,
+            "ui-category": "Policy"
+          }
+        },
+        "vendor": {
+          "type": "string",
+          "description": "From the Firewall.",
+          "enum": [
+            "paloalto",
+            "fortinet"
+          ],
+          "x-eda-nokia-com": {
+            "ui-title": "Vendor",
+            "ui-order-priority": 200,
+            "ui-category": "Source"
+          }
+        },
+        "managementMode": {
+          "type": "string",
+          "description": "The vendor API the collector reads, never a CLI. Follows the vendor.",
+          "enum": [
+            "pan-os-xml-api-direct",
+            "fortios-rest-api-direct"
+          ],
+          "x-eda-nokia-com": {
+            "ui-title": "Management Mode",
+            "ui-order-priority": 210,
+            "ui-category": "Source"
+          }
+        },
+        "managementScope": {
+          "type": "string",
+          "description": "The vsys (Palo Alto) or VDOM (FortiGate) read, from the Firewall's Policy Scope. Default vsys1 or root.",
+          "x-eda-nokia-com": {
+            "ui-title": "Management Scope",
+            "ui-order-priority": 220,
+            "ui-category": "Source"
+          }
+        },
+        "exportMarker": {
+          "type": "string",
+          "description": "How a rule opts in: rule-tag (Palo Alto) or section-label (FortiGate).",
+          "enum": [
+            "rule-tag",
+            "section-label"
+          ],
+          "x-eda-nokia-com": {
+            "ui-title": "Export Marker",
+            "ui-order-priority": 230,
+            "ui-category": "Source"
+          }
+        },
+        "exportTag": {
+          "type": "string",
+          "description": "The marker value. Rules without it are counted, not evaluated.",
+          "x-eda-nokia-com": {
+            "ui-title": "Export Tag",
+            "ui-order-priority": 240,
+            "ui-category": "Source"
+          }
+        },
+        "compatibilityProfile": {
+          "type": "string",
+          "description": "The rulebook for what translates one-for-one into a MicroSegmentationPolicy entry: IPv4, TCP or UDP ports, allow or deny, one group to one group. Versioned, so a report shows which rules it was judged by.",
+          "x-eda-nokia-com": {
+            "ui-title": "Compatibility Profile",
+            "ui-order-priority": 250,
+            "ui-category": "Source"
+          }
+        },
+        "lastSuccessfulRevision": {
+          "type": "string",
+          "description": "Firewall config version of the last complete read.",
+          "x-eda-nokia-com": {
+            "ui-title": "Last Good Revision",
+            "ui-order-priority": 260,
+            "ui-category": "Source"
+          }
+        },
+        "capturedAt": {
+          "type": "string",
+          "description": "When the collector read the firewall. A change to this alone writes nothing.",
+          "x-eda-nokia-com": {
+            "ui-title": "Captured At",
+            "ui-order-priority": 270,
+            "ui-category": "Source"
+          }
+        },
+        "correlationId": {
+          "type": "string",
+          "description": "Hash of the evaluator version, firewall, revision, membership and content. Changes when any of them do.",
+          "x-eda-nokia-com": {
+            "ui-title": "Correlation ID",
+            "ui-order-priority": 300,
+            "ui-advanced": true
+          }
+        },
+        "generationRejectedAt": {
+          "type": "string",
+          "description": "When EDA last refused the policy.",
+          "x-eda-nokia-com": {
+            "ui-title": "Rejected At",
+            "ui-order-priority": 310,
+            "ui-advanced": true
+          }
+        },
+        "snapshot": {
+          "type": "object",
+          "properties": {
+            "policyRevision": {
+              "type": "string",
+              "description": "Firewall config version read before the rules.",
+              "x-eda-nokia-com": {
+                "ui-title": "Firewall Config Version",
+                "ui-order-priority": 10
+              }
+            },
+            "objectRevision": {
+              "type": "string",
+              "description": "Firewall config version read after the objects. It differs from the Firewall Config Version when a commit landed during the read, and the snapshot is then incomplete.",
+              "x-eda-nokia-com": {
+                "ui-title": "Object Revision",
+                "ui-order-priority": 20
+              }
+            },
+            "complete": {
+              "type": "boolean",
+              "description": "Every part of the read succeeded and both revisions match.",
+              "x-eda-nokia-com": {
+                "ui-title": "Complete",
+                "ui-order-priority": 30
+              }
+            },
+            "rulesComplete": {
+              "type": "boolean",
+              "description": "The rulebase was read.",
+              "x-eda-nokia-com": {
+                "ui-title": "Rules Complete",
+                "ui-order-priority": 40
+              }
+            },
+            "referencedObjectsComplete": {
+              "type": "boolean",
+              "description": "Every address, group and service the rules name was read.",
+              "x-eda-nokia-com": {
+                "ui-title": "Objects Complete",
+                "ui-order-priority": 50
+              }
+            },
+            "effectiveOrderComplete": {
+              "type": "boolean",
+              "description": "The rule order was read.",
+              "x-eda-nokia-com": {
+                "ui-title": "Order Complete",
+                "ui-order-priority": 60
+              }
+            },
+            "membershipReadComplete": {
+              "type": "boolean",
+              "description": "The runtime members of dynamic groups were read.",
+              "x-eda-nokia-com": {
+                "ui-title": "Membership Complete",
+                "ui-order-priority": 70
+              }
+            },
+            "membershipObservationId": {
+              "type": "string",
+              "description": "Hash of the dynamic group members. It changes when an IP is registered, even at the same config version.",
+              "x-eda-nokia-com": {
+                "ui-title": "Membership ID",
+                "ui-order-priority": 80
+              }
+            },
+            "sourceHash": {
+              "type": "string",
+              "description": "Hash of the raw API responses, computed by the collector.",
+              "x-eda-nokia-com": {
+                "ui-title": "Source Hash",
+                "ui-order-priority": 90
+              }
+            },
+            "normalisedHash": {
+              "type": "string",
+              "description": "Hash of the vendor-neutral model built from the read, computed by the collector.",
+              "x-eda-nokia-com": {
+                "ui-title": "Normalised Hash",
+                "ui-order-priority": 100
+              }
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Why the read is incomplete.",
+              "x-eda-nokia-com": {
+                "ui-title": "Problems",
+                "ui-order-priority": 110
+              }
+            }
+          },
+          "description": "What was read, with revisions and hashes.",
+          "x-eda-nokia-com": {
+            "ui-title": "Snapshot",
+            "ui-order-priority": 320,
+            "ui-advanced": true
+          }
+        }
+      },
+      "required": [
+        "firewall"
+      ],
+      "title": "Specification",
+      "readOnly": true,
+      "x-eda-nokia-com": {
+        "ui-order-priority": 10
+      },
+      "description": "A report, written by the firewall collector on every change; nothing here is created or edited. One per Firewall with Policy Report Enabled, deleted when it is Disabled or the Firewall is deleted: the committed security policy, each address group mapped to the GroupTag of exactly the same name, and the classification and translation of every rule tagged eda-export-to-gbp. Turn generation on or off with Policy Generation on the Firewall. Where the GroupTags attach stays with the operator's AssociationPolicies."
+    },
+    "status": {
+      "type": "object",
+      "properties": {
+        "generation": {
+          "type": "string",
+          "description": "What EDA committed.",
+          "x-eda-nokia-com": {
+            "ui-title": "Generation",
+            "ui-order-priority": 10,
+            "ui-render": [
+              {
+                "condition": "field===\"Enabled\"",
+                "color": "kpi_success",
+                "icon": "CheckCircleLtr",
+                "text": "Enabled"
+              },
+              {
+                "condition": "field===\"Disabled\"",
+                "color": "kpi_neutral",
+                "icon": "ToggleOff",
+                "text": "Disabled"
+              },
+              {
+                "condition": "field===\"Blocked\"",
+                "color": "kpi_warning",
+                "icon": "KpiStatusWarning",
+                "text": "Blocked"
+              },
+              {
+                "condition": "field===\"Rejected\"",
+                "color": "kpi_critical",
+                "icon": "AlarmCircle",
+                "text": "Rejected"
+              }
+            ]
+          }
+        },
+        "policy": {
+          "type": "string",
+          "description": "The MicroSegmentationPolicy built.",
+          "x-eda-nokia-com": {
+            "ui-title": "Policy",
+            "ui-order-priority": 20
+          }
+        },
+        "groupTags": {
+          "type": "integer",
+          "description": "Derived GroupTags built.",
+          "x-eda-nokia-com": {
+            "ui-title": "GroupTags",
+            "ui-order-priority": 30
+          }
+        },
+        "entries": {
+          "type": "integer",
+          "description": "Policy entries built.",
+          "x-eda-nokia-com": {
+            "ui-title": "Entries",
+            "ui-order-priority": 40
+          }
+        },
+        "translated": {
+          "type": "integer",
+          "description": "Rules translated.",
+          "x-eda-nokia-com": {
+            "ui-title": "Translated",
+            "ui-order-priority": 50
+          }
+        },
+        "steered": {
+          "type": "integer",
+          "description": "Subnet pairs EDA sends through the firewall.",
+          "x-eda-nokia-com": {
+            "ui-title": "Steered",
+            "ui-order-priority": 55
+          }
+        },
+        "derivedHash": {
+          "type": "string",
+          "description": "The translation hash EDA committed. Equal to Derived Hash in the spec when the fabric holds this translation.",
+          "x-eda-nokia-com": {
+            "ui-title": "Derived Hash",
+            "ui-order-priority": 60
+          }
+        },
+        "message": {
+          "type": "string",
+          "description": "Status message.",
+          "x-eda-nokia-com": {
+            "ui-title": "Message",
+            "ui-order-priority": 70
+          }
+        }
+      },
+      "title": "Status",
+      "readOnly": true,
+      "x-eda-nokia-com": {
+        "ui-order-priority": 20
+      },
+      "description": "What EDA committed, written by the report state intent."
+    }
+  },
+  "x-eda-nokia-com": {
+    "ui-default-columns": [
+      ".metadata.name",
+      ".metadata.namespace",
+      ".spec.firewall",
+      ".spec.sourceHealth",
+      ".spec.generation",
+      ".spec.snapshot.policyRevision",
+      ".spec.summary.exported",
+      ".status.groupTags",
+      ".status.translated",
+      ".status.policy",
+      ".status.steered"
+    ]
+  }
+}

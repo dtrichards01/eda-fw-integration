@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"sort"
 	"strings"
@@ -72,8 +73,20 @@ func syncOnce(ctx context.Context, log logger.Logger, store *edkstore.Store, nam
 			log.Warn("credential secret", "firewall", fw.Name, "secret", fw.Secret, "err", err.Error())
 			user, pass = "", ""
 		}
+		enqueued := ""
 		target := probe.Target{
 			Vendor: fw.Vendor, URL: fw.URL, Username: user, Password: pass, Insecure: fw.Insecure,
+			OnCommit: func(job string) { enqueued = job },
+		}
+		applied := status.ApplyInput{Vendor: fw.Vendor}
+		noteApply := func(err error) {
+			switch {
+			case err == nil:
+			case errors.Is(err, probe.ErrCommitQueued):
+				applied.Queued = true
+			case applied.ApplyErr == "":
+				applied.ApplyErr = shorten(err.Error())
+			}
 		}
 		nics := edkstore.NicsFor(ifaces, ns, fw.Name)
 		for i := range nics {
@@ -82,6 +95,10 @@ func syncOnce(ctx context.Context, log logger.Logger, store *edkstore.Store, nam
 			}
 		}
 		live, deleting := splitNICs(nics)
+		var defaults map[string]probe.DefaultResult
+		if pollOnly {
+			defaults = probe.Defaults(ctx, target, defaultNICs(live), sessionNICs(live), false)
+		}
 		if !pollOnly {
 			pushedRaw, annErr := store.Annotation(ctx, ns, fw.Name, edkstore.PushedAnnotation)
 			remembered, badJSON := loadPushed(pushedRaw)
@@ -93,6 +110,7 @@ func syncOnce(ctx context.Context, log logger.Logger, store *edkstore.Store, nam
 			}
 			pending := pendingWithdraw(remembered, live, deleting)
 			withdrawErr := probe.Withdraw(ctx, target, pending)
+			noteApply(withdrawErr)
 			if withdrawErr != nil {
 				log.Warn("firewall API withdraw", "firewall", fw.Name, "vendor", fw.Vendor, "err", withdrawErr.Error())
 			} else {
@@ -114,13 +132,22 @@ func syncOnce(ctx context.Context, log logger.Logger, store *edkstore.Store, nam
 				}
 			}
 			if err := probe.Apply(ctx, target, configuredNICs(live)); err != nil {
+				noteApply(err)
 				log.Warn("firewall API apply", "firewall", fw.Name, "vendor", fw.Vendor, "err", err.Error())
 			}
 			if err := probe.ApplySessions(ctx, target, configuredSessions(live)); err != nil {
+				noteApply(err)
 				log.Warn("firewall BGP apply", "firewall", fw.Name, "vendor", fw.Vendor, "err", err.Error())
 			}
 			if err := probe.ApplyServices(ctx, target, configuredServices(live)); err != nil {
+				noteApply(err)
 				log.Warn("firewall services apply", "firewall", fw.Name, "vendor", fw.Vendor, "err", err.Error())
+			}
+			defaults = probe.Defaults(ctx, target, defaultNICs(live), sessionNICs(live), true)
+			if enqueued != "" {
+				if err := store.SetAnnotation(ctx, ns, fw.Name, edkstore.CommitAnnotation, enqueued); err != nil {
+					log.Warn("write commit job", "firewall", fw.Name, "err", err.Error())
+				}
 			}
 			if annErr == nil && !badJSON {
 				next := carryUnresolved(managedNow(live), remembered, live)
@@ -146,7 +173,23 @@ func syncOnce(ctx context.Context, log logger.Logger, store *edkstore.Store, nam
 			log.Warn("probe", "firewall", fw.Name, "err", err.Error())
 			result = probe.Result{Message: err.Error()}
 		}
-		fwStatus, perNIC := status.Build(fw.Vendor, checked, live, toProbe(result))
+		polled := toProbe(result)
+		fwStatus, perNIC := status.Build(fw.Vendor, checked, live, polled)
+		now := time.Now()
+		markApplied(perNIC, live, polled, applied, now)
+		if fw.Vendor == "paloalto" && anyState(perNIC, status.ConfigPending) {
+			job := enqueued
+			if job == "" {
+				job, _ = store.Annotation(ctx, ns, fw.Name, edkstore.CommitAnnotation)
+			}
+			if job != "" {
+				if c, err := probe.PaloAltoJob(ctx, target, job); err == nil {
+					applied.Commit = status.Commit{ID: c.ID, Status: c.Status, Result: c.Result, Detail: c.Detail}
+					markApplied(perNIC, live, polled, applied, now)
+				}
+			}
+		}
+		markDefaults(perNIC, defaults)
 		if err := store.WriteFirewallStatus(ctx, ns, fw.Name, fwStatus); err != nil {
 			log.Error(err, "write firewall status", "firewall", fw.Name)
 			continue
@@ -167,6 +210,7 @@ func syncOnce(ctx context.Context, log logger.Logger, store *edkstore.Store, nam
 		}
 		log.Info("firewall", "name", fw.Name, "state", fwStatus.OperationalState, "health", fwStatus.Health)
 	}
+	syncPolicies(ctx, log, store, namespace, firewalls, checked)
 	return nil
 }
 
@@ -258,6 +302,54 @@ func configuredServices(nics []status.InterfaceSpec) []probe.ServiceConfig {
 	return out
 }
 
+// defaultNICs are the live interfaces with a Default Route mode.
+func defaultNICs(nics []status.InterfaceSpec) []probe.DefaultNIC {
+	out := make([]probe.DefaultNIC, 0)
+	for _, nic := range nics {
+		if nic.DefaultMode != probe.DefaultFabricStatic && nic.DefaultMode != probe.DefaultFirewallBGP {
+			continue
+		}
+		if nic.DefaultMode == probe.DefaultFirewallBGP && (!nic.ConfigureFirewall || !hasSession(nic)) {
+			continue
+		}
+		d := asDefaultNIC(nic)
+		d.Mode, d.NextHop = nic.DefaultMode, nic.DefaultNextHop
+		out = append(out, d)
+	}
+	return out
+}
+
+// sessionNICs are the live interfaces whose BGP session the collector writes.
+func sessionNICs(nics []status.InterfaceSpec) []probe.DefaultNIC {
+	out := make([]probe.DefaultNIC, 0)
+	for _, nic := range nics {
+		if nic.ConfigureFirewall && hasSession(nic) {
+			out = append(out, asDefaultNIC(nic))
+		}
+	}
+	return out
+}
+
+func asDefaultNIC(nic status.InterfaceSpec) probe.DefaultNIC {
+	gateway, _, _ := fabricPeer(nic)
+	return probe.DefaultNIC{
+		CRName: nic.CRName, Tenant: nic.Tenant, Interface: probe.PushedName(nic.Name, nic.Vlan),
+		LocalPrefix: nic.Address, Gateway: gateway, LocalAS: nic.LocalAS,
+	}
+}
+
+// markDefaults puts each Default Route outcome on its interface status.
+func markDefaults(perNIC map[string]status.InterfaceStatus, defaults map[string]probe.DefaultResult) {
+	for name, result := range defaults {
+		st, ok := perNIC[name]
+		if !ok {
+			continue
+		}
+		st.DefaultRoute, st.DefaultRouteDetail = result.State, shorten(result.Detail)
+		perNIC[name] = st
+	}
+}
+
 func hasSession(nic status.InterfaceSpec) bool {
 	return nic.BGPMode == "ebgp" && nic.LocalAS >= 1 && nic.PeerAS >= 1 && nic.Address != "" && nic.Name != ""
 }
@@ -309,6 +401,17 @@ func reportSpec(firewall string, st status.FirewallStatus, perNIC map[string]sta
 			"virtualNetwork":   nic.VirtualNetwork,
 			"message":          nic.Message,
 		}
+		for key, value := range map[string]string{
+			"configState": nic.ConfigState, "configDetail": nic.ConfigDetail, "commitJob": nic.CommitJob,
+			"appliedAt": nic.AppliedAt, "pendingSince": nic.PendingSince,
+		} {
+			if value != "" {
+				row[key] = value
+			}
+		}
+		if nic.ObservedGeneration > 0 {
+			row["observedGeneration"] = nic.ObservedGeneration
+		}
 		if len(nic.Services) > 0 {
 			services := make([]any, 0, len(nic.Services))
 			for _, svc := range nic.Services {
@@ -328,6 +431,42 @@ func reportSpec(firewall string, st status.FirewallStatus, perNIC map[string]sta
 	}
 	spec["interfaces"] = ifaces
 	return spec
+}
+
+// markApplied sets the config state of each live NIC from the read-back.
+func markApplied(perNIC map[string]status.InterfaceStatus, live []status.InterfaceSpec, polled status.Probe, in status.ApplyInput, now time.Time) {
+	for _, nic := range live {
+		st, ok := perNIC[nic.CRName]
+		if !ok {
+			continue
+		}
+		st.ConfigState, st.ConfigDetail = status.ConfigState(nic, polled, in)
+		st.CommitJob = ""
+		if st.ConfigState != status.ConfigNotManaged {
+			st.CommitJob = in.Commit.ID
+		}
+		st.AppliedAt, st.PendingSince = "", ""
+		status.Stamp(&st, nic.Track, now)
+		perNIC[nic.CRName] = st
+	}
+}
+
+func anyState(perNIC map[string]status.InterfaceStatus, state string) bool {
+	for _, st := range perNIC {
+		if st.ConfigState == state {
+			return true
+		}
+	}
+	return false
+}
+
+// shorten keeps an apply error readable in status.
+func shorten(msg string) string {
+	msg = strings.Join(strings.Fields(msg), " ")
+	if len(msg) > 240 {
+		return msg[:240] + "..."
+	}
+	return msg
 }
 
 func toProbe(result probe.Result) status.Probe {

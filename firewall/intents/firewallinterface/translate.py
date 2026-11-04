@@ -90,7 +90,54 @@ def validate_interface(cr):
         _encap(attachment, "attachment")
     _validate_bgp(spec)
     _validate_advanced(spec)
+    _validate_default_route(spec)
     return spec
+
+
+DEFAULT_MODES = ("None", "FabricStatic", "FirewallBGP")
+
+
+def default_mode(spec):
+    return (spec.get("defaultRoute") or {}).get("mode") or "None"
+
+
+def _validate_default_route(spec):
+    route = spec.get("defaultRoute") or {}
+    mode = default_mode(spec)
+    if mode not in DEFAULT_MODES:
+        raise TranslateError(f"defaultRoute.mode must be one of {list(DEFAULT_MODES)}, got {mode}")
+    if route.get("bfd") and mode != "FabricStatic":
+        raise TranslateError("defaultRoute.bfd is for FabricStatic")
+    if route.get("firewallNextHop") and mode != "FirewallBGP":
+        raise TranslateError("defaultRoute.firewallNextHop is for FirewallBGP")
+    if mode == "None":
+        return
+    if spec.get("side") != "inside":
+        raise TranslateError("a default route goes on an inside interface; on outside it would point the outside network back at the firewall")
+    if spec.get("advanced") or not spec.get("attachment"):
+        raise TranslateError("a default route needs a classic Attachment")
+    if mode == "FirewallBGP":
+        if not spec.get("bgp"):
+            raise TranslateError("FirewallBGP needs BGP on this interface")
+        if not spec.get("configureFirewall"):
+            raise TranslateError("FirewallBGP writes the firewall; turn on Configure Firewall")
+        hop = route.get("firewallNextHop") or ""
+        if hop and _ipv4_int(hop) is None:
+            raise TranslateError("defaultRoute.firewallNextHop must be an IPv4 address, got %s" % hop)
+        if hop and _in_subnet(hop, spec.get("address") or ""):
+            raise TranslateError("defaultRoute.firewallNextHop %s is in this interface's subnet, so the default would point back at the fabric it is advertised to" % hop)
+
+
+def _in_subnet(ip, prefix):
+    value = _ipv4_int(ip)
+    if value is None or "/" not in prefix:
+        return False
+    host_ip, bits = prefix.split("/", 1)
+    host = _ipv4_int(host_ip)
+    if host is None or not bits.isdigit():
+        return False
+    mask = (0xFFFFFFFF << (32 - int(bits))) & 0xFFFFFFFF
+    return value & mask == host & mask
 
 
 def families(advanced):

@@ -1,0 +1,7 @@
+<response status="success"><result><service-group>
+  <entry name="svc-web">
+    <members>
+      <member>tcp-web</member>
+    </members>
+  </entry>
+</service-group></result></response>

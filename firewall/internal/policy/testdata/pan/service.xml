@@ -1,0 +1,23 @@
+<response status="success"><result><service>
+  <entry name="tcp-22">
+    <protocol>
+      <tcp>
+        <port>22</port>
+      </tcp>
+    </protocol>
+  </entry>
+  <entry name="tcp-web">
+    <protocol>
+      <tcp>
+        <port>80,443</port>
+      </tcp>
+    </protocol>
+  </entry>
+  <entry name="tcp-8443">
+    <protocol>
+      <tcp>
+        <port>8443</port>
+      </tcp>
+    </protocol>
+  </entry>
+</service></result></response>

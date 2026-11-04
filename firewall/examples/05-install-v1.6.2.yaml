@@ -1,0 +1,14 @@
+apiVersion: appstore.eda.nokia.com/v1
+kind: AppInstaller
+metadata:
+  name: install-firewall-eda-labs
+  namespace: eda-system
+spec:
+  apps:
+    - appId: firewall.eda.labs
+      catalog: private-catalog-eda
+      version:
+        type: semver
+        value: v1.6.2
+  dryRun: false
+  operation: install

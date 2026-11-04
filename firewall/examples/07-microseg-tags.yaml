@@ -1,0 +1,41 @@
+# Microsegmentation App objects the operator owns in clab-srl-leaf-spine-dcgw:
+# where each GroupTag attaches. The GroupTags themselves are derived by the
+# Firewall App from the firewall's address groups of the same name (Palo
+# Alto static groups eda-red, eda-blue, eda-green), once the Firewall has
+# policyGeneration Enabled. Each VLAN is the only attachment of the bridge
+# domain whose IRB subnet is the group's member, all in firewall-only VNETs:
+# RED 10.31.1.0/24, BLUE 10.31.2.0/24, GREEN 10.21.1.0/24. web-servers and
+# dag-web are derived too and left unassociated, so their rules are shown
+# and not translated.
+apiVersion: microsegmentation.eda.nokia.com/v1alpha1
+kind: AssociationPolicy
+metadata:
+  name: eda-red
+  namespace: clab-srl-leaf-spine-dcgw
+spec:
+  associationPolicyEntries:
+    - groupTagNames: [eda-red]
+      associationTargets:
+        vlans: [fw-pan-inside]
+---
+apiVersion: microsegmentation.eda.nokia.com/v1alpha1
+kind: AssociationPolicy
+metadata:
+  name: eda-blue
+  namespace: clab-srl-leaf-spine-dcgw
+spec:
+  associationPolicyEntries:
+    - groupTagNames: [eda-blue]
+      associationTargets:
+        vlans: [fw-pan-outside]
+---
+apiVersion: microsegmentation.eda.nokia.com/v1alpha1
+kind: AssociationPolicy
+metadata:
+  name: eda-green
+  namespace: clab-srl-leaf-spine-dcgw
+spec:
+  associationPolicyEntries:
+    - groupTagNames: [eda-green]
+      associationTargets:
+        vlans: [fw-fg-inside]

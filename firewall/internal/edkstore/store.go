@@ -33,6 +33,8 @@ const (
 	VendorFinalizer = "firewall.eda.labs/vendor-config"
 	// PushedAnnotation is the last NIC set written to that firewall.
 	PushedAnnotation = "firewall.eda.labs/vendor-pushed"
+	// CommitAnnotation is the last Palo Alto commit job the collector enqueued.
+	CommitAnnotation = "firewall.eda.labs/last-commit"
 )
 
 var errUnchanged = errors.New("unchanged")
@@ -86,6 +88,13 @@ type Firewall struct {
 	URL       string
 	Secret    string
 	Insecure  bool
+	// PolicyReport is true only for spec.policyReport Enabled.
+	PolicyReport bool
+	// PolicyGeneration is true only for spec.policyGeneration Enabled.
+	PolicyGeneration bool
+	// PolicyScope is spec.policyScope, the vsys or VDOM the policy is read
+	// from. Empty means the vendor default.
+	PolicyScope string
 }
 
 // Interface is one FirewallInterface spec.
@@ -107,9 +116,13 @@ func (s *Store) ListFirewalls(ctx context.Context, namespace string) ([]Firewall
 		url, _, _ := unstructured.NestedString(item.Object, "spec", "management", "url")
 		secret, _, _ := unstructured.NestedString(item.Object, "spec", "management", "secretRef")
 		vendor, _, _ := unstructured.NestedString(item.Object, "spec", "vendor")
+		report, _, _ := unstructured.NestedString(item.Object, "spec", "policyReport")
+		generation, _, _ := unstructured.NestedString(item.Object, "spec", "policyGeneration")
+		scope, _, _ := unstructured.NestedString(item.Object, "spec", "policyScope")
 		out = append(out, Firewall{
 			Name: item.GetName(), Vendor: vendor, URL: url, Secret: secret, Insecure: insecure,
-			Namespace: item.GetNamespace(),
+			Namespace: item.GetNamespace(), PolicyReport: report == "Enabled",
+			PolicyGeneration: generation == "Enabled", PolicyScope: scope,
 		})
 	}
 	return out, nil
@@ -139,6 +152,11 @@ func (s *Store) ListInterfaces(ctx context.Context, namespace string) ([]Interfa
 		nic.Enabled = !found || enabled
 		nic.ConfigureFirewall, _, _ = unstructured.NestedBool(item.Object, "spec", "configureFirewall")
 		nic.Deleting = item.GetDeletionTimestamp() != nil
+		nic.Track = status.Track{Generation: item.GetGeneration()}
+		nic.Track.PrevGeneration, _, _ = unstructured.NestedInt64(item.Object, "status", "observedGeneration")
+		nic.Track.PrevState, _, _ = unstructured.NestedString(item.Object, "status", "configState")
+		nic.Track.PrevSince, _, _ = unstructured.NestedString(item.Object, "status", "pendingSince")
+		nic.Track.PrevAppliedAt, _, _ = unstructured.NestedString(item.Object, "status", "appliedAt")
 		advanced, hasAdvanced, _ := unstructured.NestedMap(item.Object, "spec", "advanced")
 		if hasAdvanced && advanced != nil {
 			readAdvanced(&nic.InterfaceSpec, item.Object)
@@ -153,6 +171,8 @@ func (s *Store) ListInterfaces(ctx context.Context, namespace string) ([]Interfa
 			if nic.BGPMode == "" && nic.LocalAS > 0 && nic.PeerAS > 0 {
 				nic.BGPMode = "ebgp"
 			}
+			nic.DefaultMode, _, _ = unstructured.NestedString(item.Object, "spec", "defaultRoute", "mode")
+			nic.DefaultNextHop, _, _ = unstructured.NestedString(item.Object, "spec", "defaultRoute", "firewallNextHop")
 		}
 		if nic.Node != "" && nic.LeafInterface != "" {
 			nic.Attachment = nic.Node + "-" + nic.LeafInterface

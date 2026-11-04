@@ -28,5 +28,10 @@
     "name": "State",
     "type": "string",
     "jsonPath": ".status.operationalState"
+  },
+  {
+    "name": "Config",
+    "type": "string",
+    "jsonPath": ".status.configState"
   }
 ]

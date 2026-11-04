@@ -75,6 +75,32 @@
             }
           }
         },
+        "policyGeneration": {
+          "description": "Needs Policy Report Enabled. Enabled builds one MicroSegmentationPolicy, fw-<name>, from the rules tagged eda-export-to-gbp that map to existing GroupTags.\nDisabled keeps the translation as a preview in the Firewall Policy Report and removes the policy.\nGroupTags and Association Policies are never built: they stay with the Microsegmentation App.",
+          "type": "string",
+          "title": "Policy Generation",
+          "default": "Disabled",
+          "enum": [
+            "Enabled",
+            "Disabled"
+          ]
+        },
+        "policyReport": {
+          "description": "Enabled reads this firewall's security policy and keeps one Firewall Policy Report, named after the Firewall, up to date.\nDisabled deletes the report and the policy it built. Policy Generation needs this Enabled.",
+          "type": "string",
+          "title": "Policy Report",
+          "default": "Disabled",
+          "enum": [
+            "Enabled",
+            "Disabled"
+          ]
+        },
+        "policyScope": {
+          "description": "The vsys (Palo Alto) or VDOM (FortiGate) whose security policy is read. Empty reads vsys1 or root.",
+          "type": "string",
+          "title": "Policy Scope",
+          "pattern": "^[A-Za-z0-9_-]{1,31}$"
+        },
         "vendor": {
           "type": "string",
           "title": "Vendor",

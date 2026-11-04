@@ -88,7 +88,26 @@
               "name"
             ],
             "properties": {
+              "appliedAt": {
+                "type": "string"
+              },
               "attachmentName": {
+                "type": "string"
+              },
+              "commitJob": {
+                "type": "string"
+              },
+              "configDetail": {
+                "type": "string"
+              },
+              "configState": {
+                "type": "string"
+              },
+              "observedGeneration": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "pendingSince": {
                 "type": "string"
               },
               "message": {

@@ -14,6 +14,10 @@ ENUM_ADVANCEDNETWORKINGSPEC_ENCAP_TYPE_DOT1Q = "dot1q"
 ENUM_ATTACHMENTSPEC_ENCAP_TYPE_NULL = "Null"
 ENUM_ATTACHMENTSPEC_ENCAP_TYPE_DOT1Q = "dot1q"
 
+ENUM_DEFAULTROUTESPEC_MODE_NONE = "None"
+ENUM_DEFAULTROUTESPEC_MODE_FABRICSTATIC = "FabricStatic"
+ENUM_DEFAULTROUTESPEC_MODE_FIREWALLBGP = "FirewallBGP"
+
 ENUM_INTERFACEBGPSPEC_MODE_EBGP = "ebgp"
 
 ENUM_FIREWALLINTERFACESPEC_SIDE_INSIDE = "inside"
@@ -112,6 +116,7 @@ class AdvancedNetworkingSpec:
         node: str,
         interface: str,
         bgp: AdvancedBGPSpec,
+        default_router: str | None = None,
         vlan_id: int | None = None,
         vtep_address: str | None = None,
         services: list[AdvancedServiceSpec] | None = None,
@@ -121,6 +126,7 @@ class AdvancedNetworkingSpec:
         self.underlay = underlay
         self.node = node
         self.interface = interface
+        self.default_router = default_router
         self.encap_type = encap_type
         self.vlan_id = vlan_id
         self.bgp = bgp
@@ -133,6 +139,8 @@ class AdvancedNetworkingSpec:
             _rval[constants.Y_UNDERLAY] = self.underlay
         _rval[constants.Y_NODE] = self.node
         _rval[constants.Y_INTERFACE] = self.interface
+        if self.default_router is not None:
+            _rval[constants.Y_DEFAULTROUTER] = self.default_router
         if self.encap_type is not None:
             _rval[constants.Y_ENCAPTYPE] = self.encap_type
         if self.vlan_id is not None:
@@ -151,6 +159,7 @@ class AdvancedNetworkingSpec:
         _underlay = obj.get(constants.Y_UNDERLAY, "evpn-vxlan")
         _node = obj.get(constants.Y_NODE)
         _interface = obj.get(constants.Y_INTERFACE)
+        _default_router = obj.get(constants.Y_DEFAULTROUTER)
         _encap_type = obj.get(constants.Y_ENCAPTYPE, "Null")
         _vlan_id = obj.get(constants.Y_VLANID)
         _bgp = AdvancedBGPSpec.from_input(obj.get(constants.Y_BGP))
@@ -163,6 +172,7 @@ class AdvancedNetworkingSpec:
             underlay=_underlay,
             node=_node,
             interface=_interface,
+            default_router=_default_router,
             encap_type=_encap_type,
             vlan_id=_vlan_id,
             bgp=_bgp,
@@ -212,6 +222,41 @@ class AttachmentSpec:
             virtual_network=_virtual_network,
             encap_type=_encap_type,
             vlan_id=_vlan_id,
+        )
+
+
+class DefaultRouteSpec:
+    def __init__(
+        self,
+        bfd: bool | None = None,
+        firewall_next_hop: str | None = None,
+        mode: str | None = "None",
+    ):
+        self.mode = mode
+        self.bfd = bfd
+        self.firewall_next_hop = firewall_next_hop
+
+    def to_input(self):
+        _rval = {}
+        if self.mode is not None:
+            _rval[constants.Y_MODE] = self.mode
+        if self.bfd is not None:
+            _rval[constants.Y_BFD] = self.bfd
+        if self.firewall_next_hop is not None:
+            _rval[constants.Y_FIREWALLNEXTHOP] = self.firewall_next_hop
+        return _rval
+
+    @staticmethod
+    def from_input(obj) -> "DefaultRouteSpec | None":
+        if not obj:
+            return None
+        _mode = obj.get(constants.Y_MODE, "None")
+        _bfd = obj.get(constants.Y_BFD)
+        _firewall_next_hop = obj.get(constants.Y_FIREWALLNEXTHOP)
+        return DefaultRouteSpec(
+            mode=_mode,
+            bfd=_bfd,
+            firewall_next_hop=_firewall_next_hop,
         )
 
 
@@ -268,6 +313,7 @@ class FirewallInterfaceSpec:
         configure_firewall: bool | None = None,
         attachment: AttachmentSpec | None = None,
         bgp: InterfaceBGPSpec | None = None,
+        default_route: DefaultRouteSpec | None = None,
         advanced: AdvancedNetworkingSpec | None = None,
         enabled: bool | None = True,
     ):
@@ -283,6 +329,7 @@ class FirewallInterfaceSpec:
         self.configure_firewall = configure_firewall
         self.attachment = attachment
         self.bgp = bgp
+        self.default_route = default_route
         self.advanced = advanced
 
     def to_input(self):
@@ -307,6 +354,8 @@ class FirewallInterfaceSpec:
             _rval[constants.Y_ATTACHMENT] = self.attachment.to_input()
         if self.bgp is not None:
             _rval[constants.Y_BGP] = self.bgp.to_input()
+        if self.default_route is not None:
+            _rval[constants.Y_DEFAULTROUTE] = self.default_route.to_input()
         if self.advanced is not None:
             _rval[constants.Y_ADVANCED] = self.advanced.to_input()
         return _rval
@@ -327,6 +376,7 @@ class FirewallInterfaceSpec:
         _configure_firewall = obj.get(constants.Y_CONFIGUREFIREWALL)
         _attachment = AttachmentSpec.from_input(obj.get(constants.Y_ATTACHMENT))
         _bgp = InterfaceBGPSpec.from_input(obj.get(constants.Y_BGP))
+        _default_route = DefaultRouteSpec.from_input(obj.get(constants.Y_DEFAULTROUTE))
         _advanced = AdvancedNetworkingSpec.from_input(obj.get(constants.Y_ADVANCED))
         return FirewallInterfaceSpec(
             firewall=_firewall,
@@ -341,6 +391,7 @@ class FirewallInterfaceSpec:
             configure_firewall=_configure_firewall,
             attachment=_attachment,
             bgp=_bgp,
+            default_route=_default_route,
             advanced=_advanced,
         )
 
@@ -415,6 +466,14 @@ class FirewallInterfaceStatus:
         virtual_network: str | None = None,
         services: list[ServiceStatus] | None = None,
         message: str | None = None,
+        config_state: str | None = None,
+        config_detail: str | None = None,
+        observed_generation: int | None = None,
+        commit_job: str | None = None,
+        applied_at: str | None = None,
+        pending_since: str | None = None,
+        default_route: str | None = None,
+        default_route_detail: str | None = None,
     ):
         self.operational_state = operational_state
         self.observed_address = observed_address
@@ -424,6 +483,14 @@ class FirewallInterfaceStatus:
         self.virtual_network = virtual_network
         self.services = services
         self.message = message
+        self.config_state = config_state
+        self.config_detail = config_detail
+        self.observed_generation = observed_generation
+        self.commit_job = commit_job
+        self.applied_at = applied_at
+        self.pending_since = pending_since
+        self.default_route = default_route
+        self.default_route_detail = default_route_detail
 
     def to_input(self):
         _rval = {}
@@ -443,6 +510,22 @@ class FirewallInterfaceStatus:
             _rval[constants.Y_SERVICES] = [x.to_input() for x in self.services]
         if self.message is not None:
             _rval[constants.Y_MESSAGE] = self.message
+        if self.config_state is not None:
+            _rval[constants.Y_CONFIGSTATE] = self.config_state
+        if self.config_detail is not None:
+            _rval[constants.Y_CONFIGDETAIL] = self.config_detail
+        if self.observed_generation is not None:
+            _rval[constants.Y_OBSERVEDGENERATION] = self.observed_generation
+        if self.commit_job is not None:
+            _rval[constants.Y_COMMITJOB] = self.commit_job
+        if self.applied_at is not None:
+            _rval[constants.Y_APPLIEDAT] = self.applied_at
+        if self.pending_since is not None:
+            _rval[constants.Y_PENDINGSINCE] = self.pending_since
+        if self.default_route is not None:
+            _rval[constants.Y_DEFAULTROUTE] = self.default_route
+        if self.default_route_detail is not None:
+            _rval[constants.Y_DEFAULTROUTEDETAIL] = self.default_route_detail
         return _rval
 
     @staticmethod
@@ -460,6 +543,14 @@ class FirewallInterfaceStatus:
             for _e in obj.get(constants.Y_SERVICES):
                 _services.append(ServiceStatus.from_input(_e))
         _message = obj.get(constants.Y_MESSAGE)
+        _config_state = obj.get(constants.Y_CONFIGSTATE)
+        _config_detail = obj.get(constants.Y_CONFIGDETAIL)
+        _observed_generation = obj.get(constants.Y_OBSERVEDGENERATION)
+        _commit_job = obj.get(constants.Y_COMMITJOB)
+        _applied_at = obj.get(constants.Y_APPLIEDAT)
+        _pending_since = obj.get(constants.Y_PENDINGSINCE)
+        _default_route = obj.get(constants.Y_DEFAULTROUTE)
+        _default_route_detail = obj.get(constants.Y_DEFAULTROUTEDETAIL)
         return FirewallInterfaceStatus(
             operational_state=_operational_state,
             observed_address=_observed_address,
@@ -469,6 +560,14 @@ class FirewallInterfaceStatus:
             virtual_network=_virtual_network,
             services=_services,
             message=_message,
+            config_state=_config_state,
+            config_detail=_config_detail,
+            observed_generation=_observed_generation,
+            commit_job=_commit_job,
+            applied_at=_applied_at,
+            pending_since=_pending_since,
+            default_route=_default_route,
+            default_route_detail=_default_route_detail,
         )
 
 

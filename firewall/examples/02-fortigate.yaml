@@ -2,13 +2,33 @@ apiVersion: firewall.eda.labs/v1alpha1
 kind: Firewall
 metadata:
   name: fortigate
-  namespace: clab-pan-d3l
+  namespace: clab-srl-leaf-spine-dcgw
 spec:
   vendor: fortinet
   endpointType: external-endpoint
   description: FortiGate VM on 100.124.186.50. License stays on the pinned UUID.
-  fabric: pan-d3l
+  fabric: pod-1
   management:
     url: https://100.124.186.50:8443
     secretRef: fortigate-admin
     insecureSkipVerify: true
+  # The FortiGate policy reader is not in this release, so no Firewall Policy Report.
+  policyReport: Disabled
+  policyGeneration: Disabled
+---
+apiVersion: firewall.eda.labs/v1alpha1
+kind: Firewall
+metadata:
+  name: fortigate-2
+  namespace: clab-srl-leaf-spine-dcgw
+spec:
+  vendor: fortinet
+  endpointType: external-endpoint
+  description: Second FortiGate VM on 100.124.186.50. License stays on the pinned UUID.
+  fabric: pod-1
+  management:
+    url: https://100.124.186.50:8445
+    secretRef: fortigate-admin
+    insecureSkipVerify: true
+  policyReport: Disabled
+  policyGeneration: Disabled

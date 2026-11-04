@@ -1,0 +1,43 @@
+<response cmd="status" status="success"><result><dyn-addr-grp>
+<entry>
+	<vsys>vsys1</vsys>
+	<group-name>dag-web</group-name>
+	<filter>'web'</filter>
+	<member-list>
+	 <entry name="10.31.2.10" type="registered-ip"/>
+	</member-list>
+</entry>
+<entry>
+	<vsys>vsys1</vsys>
+	<group-name>EDA-RED</group-name>
+	<filter>'eda-colour-red'</filter>
+	<member-list>
+	 <entry name="eda-red-client" type="address-object"/>
+	</member-list>
+</entry>
+<entry>
+	<vsys>vsys1</vsys>
+	<group-name>EDA-BLUE</group-name>
+	<filter>'eda-colour-blue'</filter>
+	<member-list>
+	 <entry name="eda-blue-client" type="address-object"/>
+	</member-list>
+</entry>
+<entry>
+	<vsys>vsys1</vsys>
+	<group-name>EDA-GREEN</group-name>
+	<filter>'eda-colour-green'</filter>
+	<member-list>
+	 <entry name="eda-green-client" type="address-object"/>
+	</member-list>
+</entry>
+<entry>
+	<vsys>vsys1</vsys>
+	<group-name>EDA-SECURE</group-name>
+	<filter>'eda-colour-secure'</filter>
+	<member-list>
+	 <entry name="eda-secure-prefix" type="address-object"/>
+	</member-list>
+</entry>
+</dyn-addr-grp>
+</result></response>
