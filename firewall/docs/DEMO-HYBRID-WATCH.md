@@ -131,6 +131,29 @@ To watch EDA during the demo, keep these open:
   docker exec srl-leaf-1 sr_cli -d "info from running network-instance fw-pan-inside-vrf policy-forwarding"
   ```
 
+### Run sheet: run the script, then show the UI
+
+The quickest way to present is to let the script do each step, then open the
+pages it changed and explain them. The step sections below give the manual
+UI clicks if you want to build a layer by hand instead.
+
+| Step | Run | What the script did | Then show |
+|------|-----|---------------------|-----------|
+| 0 | `fw-demo-hosts.sh status`, `fw-demo.sh baseline`, `fw-demo.sh test` | Checked the hosts, reset the PAN and EDA, tested every flow | EDA report `palo-alto`: Exported 0, Steered 0. Terminal: everything reachable. PAN **Monitor, Traffic**: only traffic to the outside host |
+| 1 | `fw-demo.sh rules` | On the PAN: tag `eda-export-to-gbp`, addresses and groups `eda-red`, `eda-blue`, `eda-green`, services `eda-tcp-web` and `eda-tcp-ssh`, the four rules; then a commit | PAN **Policies, Security**: the four tagged rules. EDA report: Exported 4, groups **UNRESOLVED**. EDA **Microsegmentation, GroupTags**: `eda-red`, `eda-blue`, `eda-green`, created by the report. No policy yet |
+| 2 | `fw-demo.sh associate` | In EDA: three AssociationPolicies, each GroupTag to its VLAN. This is the operator's part; it is not derived | EDA **Association Policies**: the three. Report: groups **RESOLVED**, Translated 4. **Microsegmentation, Policies**, `fw-palo-alto`: six entries, read-only |
+| 3 | `fw-demo.sh test` | Probed web, SSH and ping from red-1, red-2 and blue-1, then read the PAN traffic log | Terminal: SSH to BLUE and everything to GREEN dropped. PAN **Monitor, Traffic**: still only outside traffic, so the leaf did the dropping |
+| 4 | `fw-demo.sh watch-rule` | On the PAN: tags `eda-watch` and `eda-security-watch`, dynamic group `eda-watched`, rule `EDA-WATCH-RED`; then a commit | PAN: the rule and the empty dynamic group. EDA report, Derived, Steering: **ARMED**, `NO_MEMBERS` |
+| 5 | `fw-demo.sh tag red-1` | Registered 10.31.1.10 with tag `eda-security-watch` through the User-ID API. No commit | PAN **Objects, Address Groups**, `eda-watched`, **more...**: 10.31.1.10. EDA report: two rows **STEERED**. EDA **Configlets**: `fw-steer-palo-alto-srl-leaf-1` |
+| 6 | `fw-demo.sh test` | The same probes | Terminal: red-1's ping to BLUE now fails, red-2's works. PAN **Monitor, Traffic**, filter `( addr.src in 10.31.1.10 )`: every red-1 flow to BLUE and GREEN, with the rule that decided it |
+| 7 (optional) | `fw-demo.sh watch-allow`, then `fw-demo.sh watch-rule` | Set `EDA-WATCH-RED` to allow and committed, then put it back | EDA report: `WATCH_FALLTHROUGH_ALLOW` on the RED to BLUE row, then cleared |
+| 8 | `fw-demo.sh untag red-1` | Unregistered the IP. No commit | EDA report: **ARMED** again, Steered 0; the Configlet is gone |
+| 9 | `fw-demo.sh baseline` | Deleted the AssociationPolicies, the PAN demo objects and the rules, committed, and waited for EDA to clear | Report: Exported 0; `fw-palo-alto` and the derived GroupTags are gone |
+
+Steps 1, 4, 7 and 9 each wait for a PAN commit, which takes 1 to 4 minutes.
+That is a good time to explain the step. Don't click Commit in the PAN UI
+while a script is running.
+
 **PAN UI and the scripts share one candidate config.** Everything here logs
 in as `admin`, so a commit from the UI also commits whatever a script has
 staged, and the other way round. Don't run a script while you have
