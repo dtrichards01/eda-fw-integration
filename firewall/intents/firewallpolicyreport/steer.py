@@ -1,11 +1,13 @@
 """Turn the STEERED rows of a policy report into policy-based routing.
 
-The collector decides what is steered: whole IRB or routed subnets on one
-router, and the firewall interface on that router as next hop. This module
-finds the node subinterfaces of each side and writes one Configlet per node.
-Each subinterface gets one forwarding policy that sends its subnet's traffic to
-the other side through the firewall. The firewall routes it back out of the
-same interface, where no policy applies, so it is not steered twice.
+The collector decides what is steered: whole IRB or routed subnets, or hosts
+inside them such as a watched IP, on one router, with the firewall interface
+on that router as next hop. This module finds the node subinterfaces of the
+subnet each side lies in and writes one Configlet per node. Each subinterface
+gets one forwarding policy that matches the side's prefix to the other side's
+and sends it through the firewall, so a watched /32 is steered alone while the
+rest of its subnet keeps the direct path. The firewall routes it back out of
+the same interface, where no policy applies, so it is not steered twice.
 """
 
 from firewall.intents._runtime import eda

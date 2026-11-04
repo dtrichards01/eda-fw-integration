@@ -586,6 +586,27 @@ def test_a_watch_rule_steers_both_directions_through_the_firewall():
                                                 "destination-ip": {"prefix": "10.31.1.0/24"}}
 
 
+def test_a_watched_ip_is_steered_alone_and_its_return_traffic_too():
+    report = _derived_report()
+    host = {"prefix": "10.31.1.10/32", "subnet": "10.31.1.0/24", "virtualNetwork": "pan-inside",
+            "gateway": "irbinterface/pan-inside-gw"}
+    report["spec"]["derived"]["steering"] = [_steer_row(rule="EDA-WATCH-HOST2", source=host),
+                                             _steer_row(state="ARMED", rule="EDA-WATCH-OTHER")]
+    (configlet,) = _steer(report)
+    policy = configlet["spec"]["configs"][1]["config"]
+    rules = {p["policy-id"]: p["rule"] for p in policy["policy"]}
+    assert rules["fw-steer-irb0-7"][0]["match"]["ipv4"] == {
+        "source-ip": {"prefix": "10.31.1.10/32"}, "destination-ip": {"prefix": "10.31.13.0/30"}}
+    assert rules["fw-steer-ethernet-1-32-4097"][0]["match"]["ipv4"] == {
+        "source-ip": {"prefix": "10.31.13.0/30"}, "destination-ip": {"prefix": "10.31.1.10/32"}}
+
+
+def test_an_armed_rule_steers_nothing():
+    report = _derived_report()
+    report["spec"]["derived"]["steering"] = [_steer_row(state="ARMED")]
+    assert _steer(report) == []
+
+
 def test_steering_on_another_leaf_resolves_the_next_hop():
     report = _derived_report()
     report["spec"]["derived"]["steering"] = [_steer_row(hopNode="srl-leaf-2")]

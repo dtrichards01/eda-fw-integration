@@ -1,0 +1,39 @@
+# Hybrid WATCH demo, layer 2: where each GroupTag attaches. The Firewall App
+# derives GroupTags eda-red, eda-blue and eda-host2 from the Palo Alto
+# address groups of the same name; the operator owns the attachments.
+#   eda-red   VLAN fw-pan-inside            RED IRB subnet 10.31.1.0/24
+#   eda-blue  VLAN fw-pan-outside           BLUE IRB subnet 10.31.2.0/24
+#   eda-host2 routed interface              host2 subnet 10.31.13.0/30
+#             fw-pan-inside-host2 (srl-leaf-1 ethernet-1/32)
+apiVersion: microsegmentation.eda.nokia.com/v1alpha1
+kind: AssociationPolicy
+metadata:
+  name: eda-red
+  namespace: clab-srl-leaf-spine-dcgw
+spec:
+  associationPolicyEntries:
+    - groupTagNames: [eda-red]
+      associationTargets:
+        vlans: [fw-pan-inside]
+---
+apiVersion: microsegmentation.eda.nokia.com/v1alpha1
+kind: AssociationPolicy
+metadata:
+  name: eda-blue
+  namespace: clab-srl-leaf-spine-dcgw
+spec:
+  associationPolicyEntries:
+    - groupTagNames: [eda-blue]
+      associationTargets:
+        vlans: [fw-pan-outside]
+---
+apiVersion: microsegmentation.eda.nokia.com/v1alpha1
+kind: AssociationPolicy
+metadata:
+  name: eda-host2
+  namespace: clab-srl-leaf-spine-dcgw
+spec:
+  associationPolicyEntries:
+    - groupTagNames: [eda-host2]
+      associationTargets:
+        routedInterfaces: [fw-pan-inside-host2]

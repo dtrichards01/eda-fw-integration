@@ -77,24 +77,27 @@ summary = obj({
     "fabricEnforceableDeny": f(I, "Fabric Deny", "Deny rules the fabric enforces.", 50),
     "ngfwRequired": f(I, "NGFW Required", "Rules that need firewall inspection (App-ID, User-ID, URL, HIP, profiles).", 60),
     "unsupported": f(I, "Unsupported", "Rules that cannot be translated. Each rule says why.", 70),
-    "steered": f(I, "Steered", "Subnet pairs of rules tagged eda-watch that can be sent through the firewall.", 80),
+    "steered": f(I, "Steered", "Pairs of rules tagged eda-watch that can be sent through the firewall: subnet pairs, and each watched IP with its destination.", 80),
 })
 steer_side = obj({
-    "prefix": f(S, "Subnet", "The whole IRB or routed subnet.", 10),
+    "prefix": f(S, "Prefix", "The whole IRB or routed subnet, or a host or range inside one (a watched IP is a /32).", 10),
+    "subnet": f(S, "Fabric Subnet", "The IRB or routed subnet a host or range lies in. Empty when Prefix is the whole subnet.", 15),
     "virtualNetwork": f(S, "Virtual Network", "Virtual network of the subnet.", 20),
     "gateway": f(S, "Gateway", "The IRB or routed interface that routes it, irbinterface/<name> or routedinterface/<name>.", 30),
 })
 steer_entry = obj({
     "rule": f(S, "Rule", "Firewall rule tagged eda-watch.", 10),
-    "state": f(S, "State", "STEERED: both directions go through the firewall when generation is Enabled. REFUSED: see reasons.", 20,
+    "state": f(S, "State", "STEERED: both directions go through the firewall when generation is Enabled. ARMED: the rule's dynamic group has no members yet; tag an IP on the firewall to steer it. REFUSED: see reasons.", 20,
                render=[("STEERED", "kpi_success", "CheckCircleLtr", "Steered"),
+                       ("ARMED", "kpi_neutral", "RemoveCircle", "Armed"),
                        ("REFUSED", "kpi_warning", "KpiStatusWarning", "Refused")]),
-    "source": f(steer_side, "Source", "Source subnet.", 30),
-    "destination": f(steer_side, "Destination", "Destination subnet.", 40),
-    "router": f(S, "Router", "The router (VRF) both subnets are on.", 50),
+    "source": f(steer_side, "Source", "Source subnet or host.", 30),
+    "destination": f(steer_side, "Destination", "Destination subnet or host.", 40),
+    "router": f(S, "Router", "The router (VRF) both sides are on.", 50),
     "nextHop": f(S, "Next Hop", "The firewall interface address on that router.", 60),
     "hopNode": f(S, "Next Hop Node", "Leaf the firewall interface is attached to.", 70),
-    "reasons": f(STRINGS, "Reasons", "Why the pair is not steered.", 80),
+    "reasons": f(STRINGS, "Reasons", "Why the pair is not steered, or why the rule is armed.", 80),
+    "warnings": f(STRINGS, "Warnings", "Where the firewall would let steered traffic through that the fabric policy does not carry: WATCH_ALLOW_NOT_IN_FABRIC (an allow rule that is not exported), WATCH_FALLTHROUGH_ALLOW (the first rule matching all of the pair allows it), WATCH_NO_DENY (nothing denies the rest).", 85),
     "ruleId": f(S, "Rule ID", "Firewall rule UUID.", 90, advanced=True),
 })
 member = obj({
@@ -211,7 +214,7 @@ status = obj({
     "groupTags": f(I, "GroupTags", "Derived GroupTags built.", 30),
     "entries": f(I, "Entries", "Policy entries built.", 40),
     "translated": f(I, "Translated", "Rules translated.", 50),
-    "steered": f(I, "Steered", "Subnet pairs EDA sends through the firewall.", 55),
+    "steered": f(I, "Steered", "Pairs EDA sends through the firewall.", 55),
     "derivedHash": f(S, "Derived Hash", "The translation hash EDA committed. Equal to Derived Hash in the spec when the fabric holds this translation.", 60),
     "message": f(S, "Message", "Status message.", 70),
 })

@@ -66,7 +66,7 @@ const (
 )
 
 // Evaluator is part of the correlation ID, so a changed evaluator re-reports.
-const Evaluator = "policy-eval/6"
+const Evaluator = "policy-eval/7"
 
 // PolicyPrefix names the one MicroSegmentationPolicy per firewall.
 const PolicyPrefix = "fw-"
@@ -206,24 +206,27 @@ type Derived struct {
 	Blockers  []string          `json:"blockers,omitempty"`
 	GroupTags []DerivedGroupTag `json:"groupTags,omitempty"`
 	Policy    DerivedPolicy     `json:"policy"`
-	// Steering is one row per source and destination subnet pair of a rule
-	// tagged SteerTag. The report config intent sends the STEERED rows
-	// through the firewall.
+	// Steering is one row per source and destination pair of a rule tagged
+	// SteerTag. The report config intent sends the STEERED rows through the
+	// firewall.
 	Steering []SteerEntry `json:"steering,omitempty"`
 }
 
 // SteerTag on an enabled rule sends the traffic between its source and
-// destination subnets through the firewall, both directions (WATCH).
+// destination through the firewall, both directions (WATCH).
 const SteerTag = "eda-watch"
 
-// Steering states.
+// Steering states. ARMED is a rule whose dynamic group has no members yet.
 const (
 	Steered = "STEERED"
 	Refused = "REFUSED"
+	Armed   = "ARMED"
 )
 
-// SteerEntry is one subnet pair of a SteerTag rule. A STEERED row has both
-// sides on one router and the firewall interface on that router as next hop.
+// SteerEntry is one source and destination pair of a SteerTag rule. A
+// STEERED row has both sides on one router and the firewall interface on that
+// router as next hop. Warnings say where the firewall's rules let steered
+// traffic through that the fabric policy would not.
 type SteerEntry struct {
 	Rule        string    `json:"rule"`
 	RuleID      string    `json:"ruleId"`
@@ -234,12 +237,14 @@ type SteerEntry struct {
 	Source      SteerSide `json:"source"`
 	Destination SteerSide `json:"destination"`
 	Reasons     []string  `json:"reasons,omitempty"`
+	Warnings    []string  `json:"warnings,omitempty"`
 }
 
-// SteerSide is a whole fabric subnet and the IRB or routed interface that
-// routes it.
+// SteerSide is a whole fabric subnet, or a host or range inside the fabric
+// subnet Subnet, and the IRB or routed interface that routes it.
 type SteerSide struct {
 	Prefix         string `json:"prefix,omitempty"`
+	Subnet         string `json:"subnet,omitempty"`
 	VirtualNetwork string `json:"virtualNetwork,omitempty"`
 	Gateway        string `json:"gateway,omitempty"`
 }
@@ -400,7 +405,7 @@ type Summary struct {
 	FabricEnforceableDeny int `json:"fabricEnforceableDeny"`
 	NGFWRequired          int `json:"ngfwRequired"`
 	Unsupported           int `json:"unsupported"`
-	// Steered counts the STEERED subnet pairs of rules tagged SteerTag.
+	// Steered counts the STEERED pairs of rules tagged SteerTag.
 	Steered int `json:"steered"`
 }
 

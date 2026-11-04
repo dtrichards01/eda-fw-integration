@@ -180,7 +180,7 @@
             },
             "steered": {
               "type": "integer",
-              "description": "Subnet pairs of rules tagged eda-watch that can be sent through the firewall.",
+              "description": "Pairs of rules tagged eda-watch that can be sent through the firewall: subnet pairs, and each watched IP with its destination.",
               "x-eda-nokia-com": {
                 "ui-title": "Steered",
                 "ui-order-priority": 80
@@ -818,7 +818,7 @@
                   },
                   "state": {
                     "type": "string",
-                    "description": "STEERED: both directions go through the firewall when generation is Enabled. REFUSED: see reasons.",
+                    "description": "STEERED: both directions go through the firewall when generation is Enabled. ARMED: the rule's dynamic group has no members yet; tag an IP on the firewall to steer it. REFUSED: see reasons.",
                     "x-eda-nokia-com": {
                       "ui-title": "State",
                       "ui-order-priority": 20,
@@ -828,6 +828,12 @@
                           "color": "kpi_success",
                           "icon": "CheckCircleLtr",
                           "text": "Steered"
+                        },
+                        {
+                          "condition": "field===\"ARMED\"",
+                          "color": "kpi_neutral",
+                          "icon": "RemoveCircle",
+                          "text": "Armed"
                         },
                         {
                           "condition": "field===\"REFUSED\"",
@@ -843,10 +849,18 @@
                     "properties": {
                       "prefix": {
                         "type": "string",
-                        "description": "The whole IRB or routed subnet.",
+                        "description": "The whole IRB or routed subnet, or a host or range inside one (a watched IP is a /32).",
                         "x-eda-nokia-com": {
-                          "ui-title": "Subnet",
+                          "ui-title": "Prefix",
                           "ui-order-priority": 10
+                        }
+                      },
+                      "subnet": {
+                        "type": "string",
+                        "description": "The IRB or routed subnet a host or range lies in. Empty when Prefix is the whole subnet.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Fabric Subnet",
+                          "ui-order-priority": 15
                         }
                       },
                       "virtualNetwork": {
@@ -866,7 +880,7 @@
                         }
                       }
                     },
-                    "description": "Source subnet.",
+                    "description": "Source subnet or host.",
                     "x-eda-nokia-com": {
                       "ui-title": "Source",
                       "ui-order-priority": 30
@@ -877,10 +891,18 @@
                     "properties": {
                       "prefix": {
                         "type": "string",
-                        "description": "The whole IRB or routed subnet.",
+                        "description": "The whole IRB or routed subnet, or a host or range inside one (a watched IP is a /32).",
                         "x-eda-nokia-com": {
-                          "ui-title": "Subnet",
+                          "ui-title": "Prefix",
                           "ui-order-priority": 10
+                        }
+                      },
+                      "subnet": {
+                        "type": "string",
+                        "description": "The IRB or routed subnet a host or range lies in. Empty when Prefix is the whole subnet.",
+                        "x-eda-nokia-com": {
+                          "ui-title": "Fabric Subnet",
+                          "ui-order-priority": 15
                         }
                       },
                       "virtualNetwork": {
@@ -900,7 +922,7 @@
                         }
                       }
                     },
-                    "description": "Destination subnet.",
+                    "description": "Destination subnet or host.",
                     "x-eda-nokia-com": {
                       "ui-title": "Destination",
                       "ui-order-priority": 40
@@ -908,7 +930,7 @@
                   },
                   "router": {
                     "type": "string",
-                    "description": "The router (VRF) both subnets are on.",
+                    "description": "The router (VRF) both sides are on.",
                     "x-eda-nokia-com": {
                       "ui-title": "Router",
                       "ui-order-priority": 50
@@ -935,10 +957,21 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Why the pair is not steered.",
+                    "description": "Why the pair is not steered, or why the rule is armed.",
                     "x-eda-nokia-com": {
                       "ui-title": "Reasons",
                       "ui-order-priority": 80
+                    }
+                  },
+                  "warnings": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Where the firewall would let steered traffic through that the fabric policy does not carry: WATCH_ALLOW_NOT_IN_FABRIC (an allow rule that is not exported), WATCH_FALLTHROUGH_ALLOW (the first rule matching all of the pair allows it), WATCH_NO_DENY (nothing denies the rest).",
+                    "x-eda-nokia-com": {
+                      "ui-title": "Warnings",
+                      "ui-order-priority": 85
                     }
                   },
                   "ruleId": {
@@ -1279,7 +1312,7 @@
         },
         "steered": {
           "type": "integer",
-          "description": "Subnet pairs EDA sends through the firewall.",
+          "description": "Pairs EDA sends through the firewall.",
           "x-eda-nokia-com": {
             "ui-title": "Steered",
             "ui-order-priority": 55
