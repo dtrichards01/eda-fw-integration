@@ -8,7 +8,8 @@ Push Pull Provider in EDA 26.12.1. The collector in this prototype
 (`fwstatus`) is a lab stand-in for that interface.
 
 Operational detail and the same topology diagram are also in
-[README.md](README.md). The WATCH steering demo is in
+[README.md](README.md). The step-by-step demo is in [DEMO.md](DEMO.md),
+and the WATCH steering runbook in
 [DEMO-WATCH-STEERING.md](DEMO-WATCH-STEERING.md).
 
 ## Use case 1 — General firewall
