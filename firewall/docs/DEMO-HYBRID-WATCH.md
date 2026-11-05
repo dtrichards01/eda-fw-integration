@@ -272,7 +272,9 @@ adds the same four rules plus a fifth, `EDA-BLUE-to-RED1-SSH`, to group
 whole fabric subnet, so EDA rejects that rule: UNSUPPORTED with
 `IDENTITY_UNRESOLVED: eda-red-1`, and the group shows
 `HOST_MEMBER_NOT_SUPPORTED`. The other four still translate, and the PAN
-alone enforces the fifth. `fw-demo.sh baseline` removes it too.
+alone enforces the fifth. `fw-demo.sh baseline` or `pan-demo-rules.py remove`
+removes it too; to do it in the UI, see
+[Cleaning up by hand in the PAN UI](#cleaning-up-by-hand-in-the-pan-ui).
 
 **Why the RED to BLUE deny names a service.** A natural first try is "allow
 web, then deny everything else" between RED and BLUE. EDA refuses that rule
@@ -547,6 +549,52 @@ About 5 minutes. In order, it:
 
 The demo can then be run again from step 1. `bash scripts/fw-demo.sh all`
 runs every step end to end and finishes at the baseline.
+
+### Cleaning up by hand in the PAN UI
+
+Use this if you added the rules with `pan-demo-rules.py add`, or built them
+in the UI, and want to remove them without the scripts.
+`python3 ~/fw-demo/pan-demo-rules.py remove` on k0r4 does the same in one go.
+
+The rules only show the names of the objects they use. The objects
+themselves are under the **Objects** tab. Delete the rules first: the PAN
+refuses to delete an object a rule or group still uses ("in use").
+
+**Before the PAN, in EDA.** If you did step 2, first delete
+AssociationPolicies `eda-red`, `eda-blue` and `eda-green` under
+**Microsegmentation, Association Policies**, namespace
+`clab-srl-leaf-spine-dcgw`. EDA cannot remove a GroupTag an
+AssociationPolicy still uses. If you did step 5, release red-1 first with
+`bash scripts/fw-demo.sh untag red-1`. A User-ID registered IP has no
+delete button in the PAN UI.
+
+In the PAN web UI (https://100.124.186.51:8444). If the page shows a
+**Virtual System** drop-down at the top left, pick **vsys1**: the demo
+objects are there, not in Shared. Each page has a filter box at the top;
+type `eda-` to list only the demo objects.
+
+| Order | Where | Delete | Keep |
+|-------|-------|--------|------|
+| 1 | **Policies, Security** | `EDA-RED-to-BLUE-WEB`, `EDA-RED-to-BLUE-SSH`, `EDA-BLUE-to-GREEN-WEB`, `EDA-RED-to-GREEN-DENY`, `EDA-BLUE-to-RED1-SSH` (bad rule, `pan-demo-rules.py` only), `EDA-WATCH-RED` (step 4 only) | `lab-untagged`, `allow-all` |
+| 2 | **Objects, Address Groups** | `eda-red`, `eda-blue`, `eda-green`, `eda-red-1` (`pan-demo-rules.py` only), `eda-watched` (step 4 only) | |
+| 3 | **Objects, Addresses** | `eda-red-subnet`, `eda-blue-subnet`, `eda-green-subnet`, `eda-red-1-ip` (`pan-demo-rules.py` only) | |
+| 4 | **Objects, Services** | `eda-tcp-web`, `eda-tcp-ssh` | The predefined services |
+| 5 | **Objects, Tags** | `eda-export-to-gbp`; `eda-watch` and `eda-security-watch` (step 4 only) | |
+| 6 | **Commit** (top right), then **Commit** in the dialog | 1 to 4 minutes | |
+
+On each page, tick the boxes and click **Delete** at the bottom. If a
+delete says the object is in use, something earlier in the table still
+names it.
+
+**What EDA does by itself.** About 30 seconds after the commit, report
+`palo-alto` shows Exported 0. EDA then removes `fw-palo-alto` and the
+derived GroupTags (`eda-red`, `eda-blue`, `eda-green`, and `eda-red-1` if
+present). Nothing else is left in EDA: the rules never create
+AssociationPolicies.
+
+**If a script then refuses with "uncommitted changes",** the UI left
+something staged. Commit or discard it in the UI (**Commit, Revert
+Changes**), or run `python3 ~/fw-demo/pan-demo-rules.py revert`.
 
 ## How the redirection works
 

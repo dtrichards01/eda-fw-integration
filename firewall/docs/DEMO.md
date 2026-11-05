@@ -202,6 +202,10 @@ Release would always need an explicit operator approval.
 | PAN and EDA | `bash scripts/fw-demo.sh baseline`: PAN rules `lab-untagged` and `allow-all` only, no registered IPs, no demo AssociationPolicies |
 | Report `palo-alto` | Exported 0, Steered 0, no `fw-steer-*` Configlet |
 
+Without the scripts, `python3 ~/fw-demo/pan-demo-rules.py remove` on k0r4
+removes the rules it added, or delete them by hand in the PAN UI: see
+[Cleaning up by hand in the PAN UI](DEMO-HYBRID-WATCH.md#cleaning-up-by-hand-in-the-pan-ui).
+
 If a report transaction fails during WATCH, unregister the IP. A
 Rejected report keeps its GroupTags, so the AssociationPolicies keep working
 while it is retried.

@@ -21,6 +21,9 @@ eda-red-1 within about 30 seconds and translates the first four rules. The
 fifth, EDA-BLUE-to-RED1-SSH, is the bad rule: its destination group holds a
 /32, so EDA rejects it (UNSUPPORTED, IDENTITY_UNRESOLVED; the group shows
 HOST_MEMBER_NOT_SUPPORTED) and the firewall alone enforces it.
+
+To remove them by hand in the PAN UI instead of `remove`, see "Cleaning up by
+hand in the PAN UI" in firewall/docs/DEMO-HYBRID-WATCH.md.
 """
 import base64
 import json
