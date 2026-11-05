@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"net/netip"
 	"reflect"
 	"testing"
 )
@@ -43,14 +44,165 @@ func TestDeriveTranslatesOverTheOperatorGroupTags(t *testing.T) {
 }
 
 func TestPolicyCoversOnlyTheVirtualNetworksOfTheTagsItUses(t *testing.T) {
-	eda := taggedEDA()
-	delete(eda.TagTargets, "eda-green")
-	rep := Evaluate(labConfig(), alignedSnapshot(t), eda)
+	snap := alignedSnapshot(t)
+	for i, r := range snap.Rules {
+		if r.Name == "EDA-RED-to-GREEN-DENY" {
+			snap.Rules[i].Disabled = true
+		}
+	}
+	rep := Evaluate(labConfig(), snap, taggedEDA())
 	if !reflect.DeepEqual(rep.Derived.Policy.VirtualNetworks, []string{"pan-inside", "pan-outside"}) || len(rep.Derived.Policy.Entries) != 2 {
 		t.Fatalf("policy %+v", rep.Derived.Policy)
 	}
-	if green := rule(t, rep, "EDA-RED-to-GREEN-DENY"); !hasReason(green.Reasons, "GROUPTAG_NOT_ASSOCIATED") || green.DerivedEntries != 0 {
-		t.Fatalf("RED to GREEN %+v", green)
+}
+
+func TestAGroupNotAttachedYetTranslatesOverItsSubnetNetwork(t *testing.T) {
+	eda := taggedEDA()
+	delete(eda.TagTargets, "eda-green")
+	rep := Evaluate(labConfig(), alignedSnapshot(t), eda)
+	green := group(t, rep, "eda-green")
+	if green.State != GroupNotAttached || !reflect.DeepEqual(green.VirtualNetworks, []string{"fg-inside"}) ||
+		!hasReason(green.Reasons, "GROUPTAG_NOT_ASSOCIATED") {
+		t.Fatalf("GREEN %+v", green)
+	}
+	if deny := rule(t, rep, "EDA-RED-to-GREEN-DENY"); deny.Classification != FabricEnforceableDeny || deny.DerivedEntries != 1 {
+		t.Fatalf("RED to GREEN %+v", deny)
+	}
+	if vnets := []string{"fg-inside", "pan-inside", "pan-outside"}; !reflect.DeepEqual(rep.Derived.Policy.VirtualNetworks, vnets) {
+		t.Fatalf("policy %+v", rep.Derived.Policy)
+	}
+}
+
+// demoRules is what scripts/pan-demo-rules.py commits: four subnet rules and a
+// last one whose destination group holds a /32.
+func demoRules() (Snapshot, EDAView) {
+	snap := Snapshot{PolicyRevision: "1", ObjectRevision: "1", Complete: true, RulesComplete: true,
+		ReferencedObjectsComplete: true, EffectiveOrderComplete: true, MembershipReadComplete: true,
+		Addresses: map[string]Address{}, Groups: map[string]AddressGroup{}, Tags: map[string]bool{ExportTag: true},
+		Services: map[string]Service{"eda-tcp-web": {Name: "eda-tcp-web", Protocol: "tcp", Ports: "80,443"},
+			"eda-tcp-ssh": {Name: "eda-tcp-ssh", Protocol: "tcp", Ports: "22"}}}
+	eda := EDAView{VirtualNetworks: map[string]bool{"fw-pan-inside": true}, GroupTags: map[string]bool{}, GroupTagsReadable: true,
+		TagTargets: map[string][]string{}, Attachments: map[string]Attachment{}}
+	for _, g := range []struct{ group, prefix, vlan string }{
+		{"eda-red", "10.31.1.0/24", "fw-pan-inside"}, {"eda-blue", "10.31.3.0/24", "fw-pan-blue"},
+		{"eda-green", "10.31.4.0/24", "fw-pan-green"}, {"eda-red-1", "10.31.1.10/32", ""},
+	} {
+		snap.Addresses[g.group+"-ip"] = Address{Name: g.group + "-ip", Kind: "ip-netmask", Value: g.prefix}
+		snap.Groups[g.group] = AddressGroup{Name: g.group, Static: []string{g.group + "-ip"}}
+		if g.vlan != "" {
+			eda.Subnets = append(eda.Subnets, Subnet{VirtualNetwork: "fw-pan-inside", BridgeDomain: g.vlan, Prefix: netip.MustParsePrefix(g.prefix)})
+			eda.Attachments["vlan/"+g.vlan] = Attachment{VirtualNetwork: "fw-pan-inside", BridgeDomain: g.vlan}
+		}
+	}
+	for i, r := range [][5]string{
+		{"EDA-RED-to-BLUE-WEB", "eda-red", "eda-blue", "eda-tcp-web", "allow"},
+		{"EDA-RED-to-BLUE-SSH", "eda-red", "eda-blue", "eda-tcp-ssh", "deny"},
+		{"EDA-BLUE-to-GREEN-WEB", "eda-blue", "eda-green", "eda-tcp-web", "allow"},
+		{"EDA-RED-to-GREEN-DENY", "eda-red", "eda-green", "any", "deny"},
+		{"EDA-BLUE-to-RED1-SSH", "eda-blue", "eda-red-1", "eda-tcp-ssh", "allow"},
+	} {
+		snap.Rules = append(snap.Rules, Rule{ID: r[0], Name: r[0], Position: i + 1, From: []string{"inside"}, To: []string{"inside"},
+			Source: []string{r[1]}, Destination: []string{r[2]}, SourceUser: []string{"any"}, Category: []string{"any"},
+			Application: []string{"any"}, Service: []string{r[3]}, Tags: []string{ExportTag}, Action: r[4]})
+	}
+	return snap, eda
+}
+
+func TestTheDemoRulesDeriveBeforeAssociationAndRejectTheHostRule(t *testing.T) {
+	snap, eda := demoRules()
+	rep := Evaluate(labConfig(), snap, eda)
+	if rep.Summary.Exported != 5 || rep.Summary.Eligible != 4 || len(rep.Derived.Policy.Entries) != 6 ||
+		!reflect.DeepEqual(rep.Derived.Policy.VirtualNetworks, []string{"fw-pan-inside"}) {
+		t.Fatalf("summary %+v policy %+v", rep.Summary, rep.Derived.Policy)
+	}
+	for _, name := range []string{"eda-red", "eda-blue", "eda-green"} {
+		if g := group(t, rep, name); g.State != GroupNotAttached {
+			t.Fatalf("%s %+v", name, g)
+		}
+	}
+	if g := group(t, rep, "eda-red-1"); g.State != GroupUnresolved || !hasReason(g.Reasons, "HOST_MEMBER_NOT_SUPPORTED") {
+		t.Fatalf("red-1 %+v", g)
+	}
+	bad := rule(t, rep, "EDA-BLUE-to-RED1-SSH")
+	if bad.Classification != Unsupported || !hasReason(bad.Reasons, "IDENTITY_UNRESOLVED") || bad.DerivedEntries != 0 {
+		t.Fatalf("bad rule %+v", bad)
+	}
+	for tag, vlan := range map[string]string{"eda-red": "fw-pan-inside", "eda-blue": "fw-pan-blue", "eda-green": "fw-pan-green"} {
+		eda.GroupTags[tag] = true
+		eda.TagTargets[tag] = []string{"vlan/" + vlan}
+	}
+	attached := Evaluate(labConfig(), snap, eda)
+	if len(attached.Derived.Policy.Entries) != 6 || group(t, attached, "eda-red").State != GroupResolved {
+		t.Fatalf("attached %+v", attached.Derived.Policy)
+	}
+}
+
+// TestTheDemoRulesDeriveAndTheHostRuleIsRejected is the policy
+// scripts/pan-demo-rules.py commits, before any AssociationPolicy exists.
+func TestTheDemoRulesDeriveAndTheHostRuleIsRejected(t *testing.T) {
+	eda := EDAView{VirtualNetworks: map[string]bool{"fw-pan-inside": true}, GroupTags: map[string]bool{}, GroupTagsReadable: true,
+		TagTargets: map[string][]string{}, Attachments: map[string]Attachment{}}
+	for name, prefix := range map[string]string{"fw-pan-inside": "10.31.1.0/24", "fw-pan-blue": "10.31.3.0/24", "fw-pan-green": "10.31.4.0/24"} {
+		eda.Subnets = append(eda.Subnets, Subnet{VirtualNetwork: "fw-pan-inside", BridgeDomain: name, Prefix: netip.MustParsePrefix(prefix)})
+		eda.Attachments["vlan/"+name] = Attachment{VirtualNetwork: "fw-pan-inside", BridgeDomain: name}
+	}
+	snap := alignedSnapshot(t)
+	for name, value := range map[string]string{"eda-red-subnet": "10.31.1.0/24", "eda-blue-subnet": "10.31.3.0/24",
+		"eda-green-subnet": "10.31.4.0/24", "eda-red-1-ip": "10.31.1.10/32"} {
+		snap.Addresses[name] = Address{Name: name, Kind: "ip-netmask", Value: value}
+	}
+	snap.Groups["eda-red-1"] = AddressGroup{Name: "eda-red-1", Static: []string{"eda-red-1-ip"}}
+	snap.Services["eda-tcp-web"] = Service{Name: "eda-tcp-web", Protocol: "tcp", Ports: "80,443"}
+	snap.Services["eda-tcp-ssh"] = Service{Name: "eda-tcp-ssh", Protocol: "tcp", Ports: "22"}
+	mk := func(name, src, dst, svc, action string, tags ...string) Rule {
+		return Rule{ID: name, Name: name, From: []string{"inside"}, To: []string{"inside"}, Source: []string{src},
+			Destination: []string{dst}, Application: []string{"any"}, Service: []string{svc}, Action: action, Tags: tags}
+	}
+	snap.Rules = []Rule{
+		mk("EDA-RED-to-BLUE-WEB", "eda-red", "eda-blue", "eda-tcp-web", "allow", ExportTag),
+		mk("EDA-RED-to-BLUE-SSH", "eda-red", "eda-blue", "eda-tcp-ssh", "deny", ExportTag),
+		mk("EDA-BLUE-to-GREEN-WEB", "eda-blue", "eda-green", "eda-tcp-web", "allow", ExportTag),
+		mk("EDA-RED-to-GREEN-DENY", "eda-red", "eda-green", "any", "deny", ExportTag),
+		mk("EDA-BLUE-to-RED1-SSH", "eda-blue", "eda-red-1", "eda-tcp-ssh", "allow", ExportTag),
+		mk("lab-untagged", "any", "any", "any", "allow"),
+	}
+	for i := range snap.Rules {
+		snap.Rules[i].Position = i + 1
+	}
+	rep := Evaluate(labConfig(), snap, eda)
+	if rep.Summary.Exported != 5 || rep.Summary.Eligible != 4 || len(rep.Derived.Policy.Entries) != 6 ||
+		!reflect.DeepEqual(rep.Derived.Policy.VirtualNetworks, []string{"fw-pan-inside"}) {
+		t.Fatalf("summary %+v policy %+v", rep.Summary, rep.Derived.Policy)
+	}
+	bad := rule(t, rep, "EDA-BLUE-to-RED1-SSH")
+	if bad.Classification != Unsupported || !hasReason(bad.Reasons, "IDENTITY_UNRESOLVED") {
+		t.Fatalf("host rule %+v", bad)
+	}
+	if g := group(t, rep, "eda-red-1"); g.State != GroupUnresolved || !hasReason(g.Reasons, "HOST_MEMBER_NOT_SUPPORTED") {
+		t.Fatalf("host group %+v", g)
+	}
+	for _, name := range []string{"eda-red", "eda-blue", "eda-green"} {
+		if g := group(t, rep, name); g.State != GroupNotAttached {
+			t.Fatalf("%s %+v", name, g)
+		}
+	}
+}
+
+func TestANotAttachedGroupStillNeedsFabricSubnets(t *testing.T) {
+	snap := alignedSnapshot(t)
+	setAddress(snap, "eda-green-subnet", "10.99.0.0/24")
+	rep := Evaluate(labConfig(), snap, labEDA())
+	if green := group(t, rep, "eda-green"); green.State != GroupUnresolved || !hasReason(green.Reasons, "UNMANAGED_MEMBER") {
+		t.Fatalf("a member outside every fabric subnet blocks the group: %+v", green)
+	}
+	if deny := rule(t, rep, "EDA-RED-to-GREEN-DENY"); deny.DerivedEntries != 0 {
+		t.Fatalf("RED to GREEN %+v", deny)
+	}
+	snap = alignedSnapshot(t)
+	setAddress(snap, "eda-green-subnet", "10.31.1.0/24")
+	rep = Evaluate(labConfig(), snap, labEDA())
+	if green := group(t, rep, "eda-green"); green.State != GroupUnresolved || !hasReason(green.Reasons, "OVERLAPPING_MEMBERSHIP") {
+		t.Fatalf("overlapping groups block each other before they are attached too: %+v", green)
 	}
 }
 
@@ -123,7 +275,7 @@ func TestGroupTagsNeedAssociationsThatResolve(t *testing.T) {
 	delete(eda.TagTargets, "eda-green")
 	eda.TagSelectors = map[string]bool{"eda-green": true}
 	rep := Evaluate(labConfig(), alignedSnapshot(t), eda)
-	if !hasReason(group(t, rep, "eda-red").Reasons, "GROUPTAG_NOT_ASSOCIATED") ||
+	if red := group(t, rep, "eda-red"); red.State != GroupNotAttached || !hasReason(red.Reasons, "GROUPTAG_NOT_ASSOCIATED") ||
 		!hasReason(group(t, rep, "eda-blue").Reasons, "TARGET_NOT_FOUND") ||
 		!hasReason(group(t, rep, "eda-green").Reasons, "ASSOCIATION_SELECTOR_NOT_EXPANDED") {
 		t.Fatalf("groups %+v", rep.Groups)

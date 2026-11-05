@@ -199,7 +199,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Where the policy is applied: the virtual networks where the operator's AssociationPolicies attach the GroupTags the translation uses.",
+          "description": "Where the policy is applied: the virtual networks where the operator's AssociationPolicies attach the GroupTags the translation uses, and the virtual networks of the subnets of GroupTags not attached yet.",
           "x-eda-nokia-com": {
             "ui-title": "Virtual Networks",
             "ui-order-priority": 70,
@@ -481,7 +481,7 @@
               },
               "state": {
                 "type": "string",
-                "description": "RESOLVED: usable in rules. UNRESOLVED: see reasons. NO_GROUPTAG: the name cannot be a GroupTag (upper case or invalid), so its rules are rejected. EMPTY_MEMBERSHIP.",
+                "description": "RESOLVED: usable in rules. NOT_ATTACHED: usable in rules, but no AssociationPolicy attaches the GroupTag yet, so the policy matches nothing for it until the operator attaches it. UNRESOLVED: see reasons. NO_GROUPTAG: the name cannot be a GroupTag (upper case or invalid), so its rules are rejected. EMPTY_MEMBERSHIP.",
                 "x-eda-nokia-com": {
                   "ui-title": "State",
                   "ui-order-priority": 30,
@@ -491,6 +491,12 @@
                       "color": "kpi_success",
                       "icon": "CheckCircleLtr",
                       "text": "Resolved"
+                    },
+                    {
+                      "condition": "field===\"NOT_ATTACHED\"",
+                      "color": "kpi_neutral",
+                      "icon": "RemoveCircle",
+                      "text": "Not attached"
                     },
                     {
                       "condition": "field===\"UNRESOLVED\"",
@@ -542,7 +548,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Where the operator's AssociationPolicies attach the GroupTag.",
+                "description": "Where the operator's AssociationPolicies attach the GroupTag; for NOT_ATTACHED, the virtual networks of its subnets.",
                 "x-eda-nokia-com": {
                   "ui-title": "Virtual Networks",
                   "ui-order-priority": 70

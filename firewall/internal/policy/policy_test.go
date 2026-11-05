@@ -158,13 +158,16 @@ func TestLabSnapshotIsCompleteAndOrdered(t *testing.T) {
 	}
 }
 
-func TestWithoutAssociationsTagsDeriveAndNothingTranslates(t *testing.T) {
+func TestWithoutAssociationsThePolicyDerivesOverTheSubnetNetworks(t *testing.T) {
 	rep := Evaluate(labConfig(), alignedSnapshot(t), labEDA())
 	if rep.SourceHealth != SourceOK || rep.Summary.Rules != 11 || rep.Summary.Exported != 9 {
 		t.Fatalf("health %s summary %+v", rep.SourceHealth, rep.Summary)
 	}
-	if rep.Summary.FabricEnforceable+rep.Summary.FabricEnforceableDeny != 0 || len(rep.Derived.Policy.Entries) != 0 {
-		t.Fatalf("no GroupTag is associated, so nothing is fabric enforceable or derived: %+v", rep.Summary)
+	if rep.Summary.FabricEnforceable != 1 || rep.Summary.FabricEnforceableDeny != 1 || len(rep.Derived.Policy.Entries) != 3 {
+		t.Fatalf("RED to BLUE and RED to GREEN translate before any GroupTag is associated: %+v", rep.Summary)
+	}
+	if vnets := []string{"fg-inside", "pan-inside", "pan-outside"}; !reflect.DeepEqual(rep.Derived.Policy.VirtualNetworks, vnets) {
+		t.Fatalf("scoped to the networks of the group subnets: %v", rep.Derived.Policy.VirtualNetworks)
 	}
 	var tags []string
 	for _, g := range rep.Derived.GroupTags {
@@ -183,7 +186,7 @@ func TestWithoutAssociationsTagsDeriveAndNothingTranslates(t *testing.T) {
 		}
 	}
 	blue := rule(t, rep, "EDA-RED-to-BLUE-ALLOW")
-	if blue.Classification != Unsupported || blue.Candidate != FabricEnforceable || !hasReason(blue.Reasons, "GROUPTAG_NOT_ASSOCIATED") {
+	if blue.Classification != FabricEnforceable || blue.TranslationState != "VALIDATED" || blue.DerivedEntries != 2 {
 		t.Fatalf("RED to BLUE %+v", blue)
 	}
 	if !reflect.DeepEqual(blue.Requires, []string{"action.allow", "ipv4", "tcp.destinationPort"}) {
@@ -213,8 +216,9 @@ func TestWithoutAssociationsTagsDeriveAndNothingTranslates(t *testing.T) {
 func TestGroupsMapToGroupTagsOfTheSameName(t *testing.T) {
 	rep := Evaluate(labConfig(), alignedSnapshot(t), labEDA())
 	red := group(t, rep, "eda-red")
-	if red.State != GroupUnresolved || red.GroupTag != "eda-red" || red.TagSource != TagDerived ||
-		!reflect.DeepEqual(red.Reasons, []string{"GROUPTAG_NOT_ASSOCIATED: eda-red"}) {
+	if red.State != GroupNotAttached || red.GroupTag != "eda-red" || red.TagSource != TagDerived ||
+		!reflect.DeepEqual(red.Reasons, []string{"GROUPTAG_NOT_ASSOCIATED: eda-red"}) ||
+		!reflect.DeepEqual(red.VirtualNetworks, []string{"pan-inside"}) {
 		t.Fatalf("RED %+v", red)
 	}
 	rep = Evaluate(labConfig(), alignedSnapshot(t), taggedEDA())

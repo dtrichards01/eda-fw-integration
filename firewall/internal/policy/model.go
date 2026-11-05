@@ -66,7 +66,7 @@ const (
 )
 
 // Evaluator is part of the correlation ID, so a changed evaluator re-reports.
-const Evaluator = "policy-eval/7"
+const Evaluator = "policy-eval/8"
 
 // PolicyPrefix names the one MicroSegmentationPolicy per firewall.
 const PolicyPrefix = "fw-"
@@ -373,7 +373,8 @@ type Report struct {
 	// ManagementScope is the vsys (Palo Alto) or VDOM (FortiGate) read.
 	ManagementScope string `json:"managementScope"`
 	// VirtualNetworks are where the AssociationPolicies attach the GroupTags
-	// the translation uses.
+	// the translation uses, or for a GroupTag not attached yet, the virtual
+	// networks of its subnets.
 	VirtualNetworks []string `json:"virtualNetworks,omitempty"`
 	ExportTag       string   `json:"exportTag"`
 	ExportMarker    string   `json:"exportMarker"`

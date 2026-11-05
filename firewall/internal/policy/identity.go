@@ -100,13 +100,18 @@ func evaluateGroups(bindings []binding, snap Snapshot, eda EDAView) ([]GroupResu
 				mr.State = covered(m.Name, subnet, b.GroupTag, eda, tagsOn, &res)
 			}
 			res.Members = append(res.Members, mr)
-			if prefix.IsValid() && tagged && len(b.Targets) > 0 {
+			if prefix.IsValid() && tagged {
 				prefixes[b.AddressGroup] = append(prefixes[b.AddressGroup], prefix)
 			}
 		}
 		if len(members) == 0 {
 			res.State = GroupEmpty
 			res.Reasons = append(res.Reasons, "EMPTY_MEMBERSHIP")
+		}
+		// An unattached group that cannot translate either never reaches the
+		// fabric, so it does not take part in the overlap check.
+		if len(b.Targets) == 0 && !notAttachedOnly(res) {
+			delete(prefixes, b.AddressGroup)
 		}
 		bg.result = res
 		bound[b.AddressGroup] = bg
@@ -135,14 +140,42 @@ func evaluateGroups(bindings []binding, snap Snapshot, eda EDAView) ([]GroupResu
 	out := make([]GroupResult, 0, len(order))
 	for _, bg := range order {
 		if bg.result.State == "" {
-			bg.result.State = GroupResolved
-			if len(bg.result.Reasons) > 0 {
+			switch {
+			case len(bg.result.Reasons) == 0:
+				bg.result.State = GroupResolved
+			case notAttachedOnly(bg.result):
+				bg.result.State = GroupNotAttached
+				bg.virtualNetworks = memberNetworks(bg.result.Members)
+				bg.result.VirtualNetworks = bg.virtualNetworks
+			default:
 				bg.result.State = GroupUnresolved
 			}
 		}
 		out = append(out, bg.result)
 	}
 	return out, bound
+}
+
+// notAttachedOnly is true when the only thing a group lacks is an
+// AssociationPolicy: every member equals exactly one fabric subnet.
+func notAttachedOnly(res GroupResult) bool {
+	if len(res.Reasons) != 1 || !strings.HasPrefix(res.Reasons[0], "GROUPTAG_NOT_ASSOCIATED: ") || len(res.Members) == 0 {
+		return false
+	}
+	for _, m := range res.Members {
+		if m.State != MemberInScope {
+			return false
+		}
+	}
+	return true
+}
+
+func memberNetworks(members []MemberResult) []string {
+	var out []string
+	for _, m := range members {
+		out = append(out, m.VirtualNetworks...)
+	}
+	return sorted(dedupe(out))
 }
 
 // tagTargets resolves the AssociationPolicy targets of a group's GroupTag to

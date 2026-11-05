@@ -67,11 +67,11 @@ DEMO_RULES = [r[0] for r in EXPORTED] + [WATCH_RULE]
 FIXTURE_RULES = ["EDA-RED-to-HOST2-WEB", "EDA-RED-to-HOST2-SSH", "EDA-RED-to-HOST2-DENY", "EDA-WATCH-HOST2",
                  "EDA-RED-to-BLUE-ALLOW", "EDA-RED-to-SECURE-ALLOW", "eda-icmp-c1-c2",
                  "eda-deny-ssh-c1-c2", "eda-web-l4", "eda-appid-web", "eda-disabled", "eda-negated-src",
-                 "EDA-WATCH-RED-HOST2"]
+                 "EDA-WATCH-RED-HOST2", "EDA-BLUE-to-RED1-SSH"]
 GROUPS = ["eda-red", "eda-blue", "eda-green", "eda-host2", "eda-watched", "web-servers", "dag-web",
-          "EDA-RED", "EDA-BLUE", "EDA-GREEN", "EDA-SECURE"]
+          "EDA-RED", "EDA-BLUE", "EDA-GREEN", "EDA-SECURE", "eda-red-1"]
 ADDRESSES = ["eda-red-subnet", "eda-blue-subnet", "eda-green-subnet", "eda-host2-subnet", "eda-red-client",
-             "eda-blue-client", "eda-green-client", "eda-secure-prefix"]
+             "eda-blue-client", "eda-green-client", "eda-secure-prefix", "eda-red-1-ip"]
 SERVICE_GROUPS = ["svc-web"]
 SERVICES = ["eda-tcp-web", "eda-tcp-ssh", "tcp-web", "tcp-8443"]
 TAGS = ["eda-export-to-gbp", "eda-watch", WATCH_TAG, "web", "eda-colour-red", "eda-colour-blue",
@@ -326,14 +326,20 @@ def rules(pan):
         pan.move_before(name, "lab-untagged")
     before = report_revision()
     if pan.commit("EDA demo layer 1: exported rules"):
-        wait_report(lambda s: s["snapshot"].get("policyRevision") != before and s["summary"].get("exported") == len(EXPORTED),
-                    "%d exported rules, GroupTags derived" % len(EXPORTED))
+        wait_report(lambda s: s["snapshot"].get("policyRevision") != before and s["summary"].get("exported", 0) >= len(EXPORTED)
+                    and entries(s) == ENTRIES,
+                    "%d exported rules, GroupTags and fw-palo-alto (%d entries, not attached yet) derived" % (len(EXPORTED), ENTRIES))
+
+
+def colour_states(s):
+    return [g.get("state") for g in s.get("groups") or [] if g.get("addressGroup") in ("eda-red", "eda-blue", "eda-green")]
 
 
 def associate():
     print("== layer 2: EDA AssociationPolicies")
     print("  " + kube("apply", "-f", ASSOCIATIONS).strip().replace("\n", "\n  "))
-    wait_report(lambda s: entries(s) == ENTRIES, "fw-palo-alto built with %d entries" % ENTRIES)
+    wait_report(lambda s: entries(s) == ENTRIES and colour_states(s) == ["RESOLVED"] * 3,
+                "eda-red, eda-blue and eda-green attached and RESOLVED; fw-palo-alto now matches traffic")
 
 
 def watch_rule(pan):

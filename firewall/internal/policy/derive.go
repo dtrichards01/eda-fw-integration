@@ -11,7 +11,8 @@ import (
 // MicroSegmentationPolicy, in rule order. Each rule maps one-for-one: one
 // source GroupTag, one destination GroupTag, and one entry per protocol and
 // port. Nothing is merged or widened. The policy applies to the virtual
-// networks where the AssociationPolicies attach the GroupTags it uses.
+// networks where the AssociationPolicies attach the GroupTags it uses, and
+// for a GroupTag not attached yet, the virtual networks of its subnets.
 func (e evaluator) derive(rules []RuleResult, groups []GroupResult, eda EDAView) *Derived {
 	d := &Derived{
 		Profile: Profile,

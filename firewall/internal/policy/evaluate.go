@@ -12,6 +12,11 @@ const (
 	GroupResolved   = "RESOLVED"
 	GroupUnresolved = "UNRESOLVED"
 	GroupEmpty      = "EMPTY_MEMBERSHIP"
+	// GroupNotAttached is a group whose GroupTag and members are valid but
+	// that no AssociationPolicy attaches yet. Its rules translate, scoped to
+	// the virtual networks of its subnets, and match nothing until the
+	// operator attaches the GroupTag.
+	GroupNotAttached = "NOT_ATTACHED"
 	// GroupNoTag is a firewall group that cannot become a GroupTag: its
 	// rules are shown and never translated.
 	GroupNoTag = "NO_GROUPTAG"
@@ -298,7 +303,7 @@ func (e evaluator) identity(re *ruleEval, side string, members []string) {
 	name := members[0]
 	if bg, ok := e.bound[name]; ok {
 		switch bg.result.State {
-		case GroupResolved:
+		case GroupResolved, GroupNotAttached:
 		case GroupNoTag:
 			if name != strings.ToLower(name) {
 				re.hard = append(re.hard, "GROUP_NAME_NOT_LOWERCASE: "+name+" is not a GroupTag name, rename it in lower case on the firewall")

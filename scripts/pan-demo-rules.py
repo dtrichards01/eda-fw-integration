@@ -16,9 +16,11 @@ candidate config.
 Talks to the PAN through the XML API only, with the credentials of the
 palo-alto Firewall's Secret (read with kubectl). Never prints a secret.
 Does not touch EDA, the demo hosts, the watch rule or any other PAN object.
-Once committed, EDA derives GroupTags eda-red, eda-blue and eda-green within
-about 30 seconds; the Microsegmentation policy needs AssociationPolicies too
-(bash scripts/fw-demo.sh associate, or examples/08-demo-associations.yaml).
+Once committed, EDA derives GroupTags eda-red, eda-blue, eda-green and
+eda-red-1 within about 30 seconds and translates the first four rules. The
+fifth, EDA-BLUE-to-RED1-SSH, is the bad rule: its destination group holds a
+/32, so EDA rejects it (UNSUPPORTED, IDENTITY_UNRESOLVED; the group shows
+HOST_MEMBER_NOT_SUPPORTED) and the firewall alone enforces it.
 """
 import base64
 import json
@@ -39,13 +41,21 @@ EXPORT_TAG = "eda-export-to-gbp"
 
 ADDRESSES = (("eda-red-subnet", "10.31.1.0/24", "RED IRB subnet, VLAN fw-pan-inside"),
              ("eda-blue-subnet", "10.31.3.0/24", "BLUE IRB subnet, VLAN fw-pan-blue"),
-             ("eda-green-subnet", "10.31.4.0/24", "GREEN IRB subnet, VLAN fw-pan-green"))
-GROUPS = (("eda-red", "eda-red-subnet"), ("eda-blue", "eda-blue-subnet"), ("eda-green", "eda-green-subnet"))
+             ("eda-green-subnet", "10.31.4.0/24", "GREEN IRB subnet, VLAN fw-pan-green"),
+             ("eda-red-1-ip", "10.31.1.10/32", "host fw-demo-red-1"))
+GROUPS = (("eda-red", "eda-red-subnet"), ("eda-blue", "eda-blue-subnet"), ("eda-green", "eda-green-subnet"),
+          ("eda-red-1", "eda-red-1-ip"))
 SERVICES = (("eda-tcp-web", "80,443"), ("eda-tcp-ssh", "22"))
+# The last rule is the bad one: a GroupTag is a whole fabric subnet, so EDA
+# refuses a group holding a /32 (HOST_MEMBER_NOT_SUPPORTED) and translates the
+# rest. It stays last and overlaps no other rule: a refused rule makes every
+# later rule it overlaps PRECEDENCE_AMBIGUOUS.
 RULE_SET = (("EDA-RED-to-BLUE-WEB", "eda-red", "eda-blue", "eda-tcp-web", "allow", "RED may reach BLUE on the web ports"),
             ("EDA-RED-to-BLUE-SSH", "eda-red", "eda-blue", "eda-tcp-ssh", "deny", "RED may not SSH to BLUE"),
             ("EDA-BLUE-to-GREEN-WEB", "eda-blue", "eda-green", "eda-tcp-web", "allow", "BLUE may reach GREEN on the web ports"),
-            ("EDA-RED-to-GREEN-DENY", "eda-red", "eda-green", "any", "deny", "RED may not reach GREEN at all"))
+            ("EDA-RED-to-GREEN-DENY", "eda-red", "eda-green", "any", "deny", "RED may not reach GREEN at all"),
+            ("EDA-BLUE-to-RED1-SSH", "eda-blue", "eda-red-1", "eda-tcp-ssh", "allow",
+             "BLUE may SSH to host red-1. EDA rejects it: a /32 cannot be a GroupTag"))
 
 ctx = ssl._create_unverified_context()
 # The PAN is on the lab network; never send its API calls to an http(s)_proxy from the login shell.
@@ -208,14 +218,16 @@ def add(pan, commit):
             ok, body = pan.config("move", RULES + "/entry[@name='%s']" % name, where="before", dst=ANCHOR)
             if not ok:
                 raise SystemExit("move %s failed: %s" % (name, body[:300]))
-        print("  moved the four rules above %s" % ANCHOR)
+        print("  moved the %d rules above %s" % (len(RULE_SET), ANCHOR))
     else:
         for name, *_ in reversed(RULE_SET):
             pan.config("move", RULES + "/entry[@name='%s']" % name, where="top")
-        print("  %s not found; moved the four rules to the top" % ANCHOR)
+        print("  %s not found; moved the %d rules to the top" % (ANCHOR, len(RULE_SET)))
     if commit:
         pan.commit("EDA demo: exported rules")
-        print("EDA should show Exported 4 and GroupTags eda-red, eda-blue, eda-green within about 30 s.")
+        print("Within about 30 s EDA should show Exported %d, Eligible %d, policy fw-palo-alto, and %s"
+              " UNSUPPORTED (IDENTITY_UNRESOLVED: group eda-red-1 is HOST_MEMBER_NOT_SUPPORTED)."
+              % (len(RULE_SET), len(RULE_SET) - 1, RULE_SET[-1][0]))
     else:
         print("Staged, not committed. Review in the PAN UI, then Commit.")
 

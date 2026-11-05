@@ -1,14 +1,14 @@
 # Hybrid WATCH demo: firewall rules, fabric microsegmentation and per-host inspection
 
-A step-by-step guide for `firewall.eda.labs` v1.9.0 on EDA #2, namespace
+A step-by-step guide for `firewall.eda.labs` v1.9.1 on EDA #2, namespace
 `clab-srl-leaf-spine-dcgw`. It starts from an empty Palo Alto rule base.
 Each layer is added on top of the last, and the lab is reset at the end so
 the demo can be run again.
 
 | Layer | Where | What it adds |
 |-------|-------|--------------|
-| 1 | Palo Alto | Address groups RED, BLUE, GREEN and four rules tagged `eda-export-to-gbp` |
-| 2 | EDA | AssociationPolicies: where each GroupTag attaches in the fabric |
+| 1 | Palo Alto | Address groups RED, BLUE, GREEN and four rules tagged `eda-export-to-gbp`. EDA derives the GroupTags and the policy `fw-palo-alto` |
+| 2 | EDA | AssociationPolicies: where each GroupTag attaches in the fabric, which makes the policy match traffic |
 | 3 | Data path | The leaf enforces the firewall's rules between the colours |
 | 4 | Palo Alto | A dynamic address group and a watch rule tagged `eda-watch` |
 | 5 | Palo Alto runtime | Tag one host's IP; EDA steers only that host through the firewall |
@@ -124,7 +124,7 @@ To watch EDA during the demo, keep these open:
 
 - **Firewall Policy Reports**, report `palo-alto`: Summary, Groups, Rules and
   Derived (Policy and Steering).
-- **Microsegmentation**, policy `fw-palo-alto` (exists from layer 2).
+- **Microsegmentation**, policy `fw-palo-alto` (exists from layer 1).
 - A shell on k0r4 for the leaf:
 
   ```bash
@@ -140,8 +140,8 @@ UI clicks if you want to build a layer by hand instead.
 | Step | Run | What the script did | Then show |
 |------|-----|---------------------|-----------|
 | 0 | `fw-demo-hosts.sh status`, `fw-demo.sh baseline`, `fw-demo.sh test` | Checked the hosts, reset the PAN and EDA, tested every flow | EDA report `palo-alto`: Exported 0, Steered 0. Terminal: everything reachable. PAN **Monitor, Traffic**: only traffic to the outside host |
-| 1 | `fw-demo.sh rules` | On the PAN: tag `eda-export-to-gbp`, addresses and groups `eda-red`, `eda-blue`, `eda-green`, services `eda-tcp-web` and `eda-tcp-ssh`, the four rules; then a commit | PAN **Policies, Security**: the four tagged rules. EDA report: Exported 4, groups **UNRESOLVED**. EDA **Microsegmentation, GroupTags**: `eda-red`, `eda-blue`, `eda-green`, created by the report. No policy yet |
-| 2 | `fw-demo.sh associate` | In EDA: three AssociationPolicies, each GroupTag to its VLAN. This is the operator's part; it is not derived | EDA **Association Policies**: the three. Report: groups **RESOLVED**, Translated 4. **Microsegmentation, Policies**, `fw-palo-alto`: six entries, read-only |
+| 1 | `fw-demo.sh rules` | On the PAN: tag `eda-export-to-gbp`, addresses and groups `eda-red`, `eda-blue`, `eda-green`, services `eda-tcp-web` and `eda-tcp-ssh`, the four rules; then a commit | PAN **Policies, Security**: the four tagged rules. EDA report: Exported 4, Eligible 4, groups **NOT_ATTACHED**. EDA **Microsegmentation, GroupTags**: `eda-red`, `eda-blue`, `eda-green`, created by the report. **Microsegmentation, Policies**, `fw-palo-alto`: six entries, read-only, matching nothing yet |
+| 2 | `fw-demo.sh associate` | In EDA: three AssociationPolicies, each GroupTag to its VLAN. This is the operator's part; it is not derived | EDA **Association Policies**: the three. Report: groups **RESOLVED**. `fw-palo-alto` is unchanged but now matches traffic |
 | 3 | `fw-demo.sh test` | Probed web, SSH and ping from red-1, red-2 and blue-1, then read the PAN traffic log | Terminal: SSH to BLUE and everything to GREEN dropped. PAN **Monitor, Traffic**: still only outside traffic, so the leaf did the dropping |
 | 4 | `fw-demo.sh watch-rule` | On the PAN: tags `eda-watch` and `eda-security-watch`, dynamic group `eda-watched`, rule `EDA-WATCH-RED`; then a commit | PAN: the rule and the empty dynamic group. EDA report, Derived, Steering: **ARMED**, `NO_MEMBERS` |
 | 5 | `fw-demo.sh tag red-1` | Registered 10.31.1.10 with tag `eda-security-watch` through the User-ID API. No commit | PAN **Objects, Address Groups**, `eda-watched`, **more...**: 10.31.1.10. EDA report: two rows **STEERED**. EDA **Configlets**: `fw-steer-palo-alto-srl-leaf-1` |
@@ -245,16 +245,34 @@ report `palo-alto`:
 
 ```
   report: health OK, config version 41, generation Enabled, exported 4, steered 0
-   group eda-red    UNRESOLVED   GROUPTAG_NOT_ASSOCIATED: eda-red
-   group eda-blue   UNRESOLVED   GROUPTAG_NOT_ASSOCIATED: eda-blue
-   group eda-green  UNRESOLVED   GROUPTAG_NOT_ASSOCIATED: eda-green
+   group eda-red    NOT_ATTACHED GROUPTAG_NOT_ASSOCIATED: eda-red
+   group eda-blue   NOT_ATTACHED GROUPTAG_NOT_ASSOCIATED: eda-blue
+   group eda-green  NOT_ATTACHED GROUPTAG_NOT_ASSOCIATED: eda-green
+   entry EDA-RED-to-BLUE-WEB    eda-red -> eda-blue TCP 80 Accept
+   entry EDA-RED-to-BLUE-WEB    eda-red -> eda-blue TCP 443 Accept
+   entry EDA-RED-to-BLUE-SSH    eda-red -> eda-blue TCP 22 Drop
+   entry EDA-BLUE-to-GREEN-WEB  eda-blue -> eda-green TCP 80 Accept
+   entry EDA-BLUE-to-GREEN-WEB  eda-blue -> eda-green TCP 443 Accept
+   entry EDA-RED-to-GREEN-DENY  eda-red -> eda-green any  Drop
 ```
 
 - Exported 4: the four tagged rules. `lab-untagged` and `allow-all` are not
   tagged, so EDA ignores them.
-- EDA created GroupTags `eda-red`, `eda-blue` and `eda-green`, but they are
-  not attached to anything yet, so each rule waits with
-  `GROUPTAG_NOT_ASSOCIATED`. No fabric policy exists yet.
+- EDA created GroupTags `eda-red`, `eda-blue` and `eda-green` and the
+  read-only MicroSegmentationPolicy **`fw-palo-alto`** with six entries. Its
+  scope is VNET `fw-pan-inside`, where the three subnets are.
+- The groups are **NOT_ATTACHED**: no AssociationPolicy says which VLANs
+  carry each GroupTag, so the leaf tags no traffic and the policy matches
+  nothing yet. `fw-demo.sh test` still shows every flow open. Attaching is
+  the operator's step 2.
+
+**Optional: a rule EDA rejects.** On k0r4, `python3 ~/fw-demo/pan-demo-rules.py add`
+adds the same four rules plus a fifth, `EDA-BLUE-to-RED1-SSH`, to group
+`eda-red-1`, which holds only red-1's address 10.31.1.10/32. A GroupTag is a
+whole fabric subnet, so EDA rejects that rule: UNSUPPORTED with
+`IDENTITY_UNRESOLVED: eda-red-1`, and the group shows
+`HOST_MEMBER_NOT_SUPPORTED`. The other four still translate, and the PAN
+alone enforces the fifth. `fw-demo.sh baseline` removes it too.
 
 **Why the RED to BLUE deny names a service.** A natural first try is "allow
 web, then deny everything else" between RED and BLUE. EDA refuses that rule
@@ -283,18 +301,13 @@ The same YAML is in
 
 Script: `bash scripts/fw-demo.sh associate`.
 
-**What EDA shows** in about a minute: the groups turn **RESOLVED**,
-Translated becomes 4, and Derived, Policy lists six entries, now in the
-read-only MicroSegmentationPolicy **`fw-palo-alto`**:
-
-```
-   entry EDA-RED-to-BLUE-WEB    eda-red -> eda-blue TCP 80 Accept
-   entry EDA-RED-to-BLUE-WEB    eda-red -> eda-blue TCP 443 Accept
-   entry EDA-RED-to-BLUE-SSH    eda-red -> eda-blue TCP 22 Drop
-   entry EDA-BLUE-to-GREEN-WEB  eda-blue -> eda-green TCP 80 Accept
-   entry EDA-BLUE-to-GREEN-WEB  eda-blue -> eda-green TCP 443 Accept
-   entry EDA-RED-to-GREEN-DENY  eda-red -> eda-green any  Drop
-```
+**What EDA shows** in about a minute: the groups turn **RESOLVED** and the
+Virtual Networks of each group are now where its AssociationPolicy attaches
+it. `fw-palo-alto` keeps the same six entries; what changes is that the leaf
+now tags traffic from each subnet, so the entries start to match.
+If a member lies outside the VLANs its AssociationPolicy names, the group
+goes UNRESOLVED (`MEMBER_OUTSIDE_TAG_TARGETS`) and its rules drop out of the
+policy.
 
 Open `fw-palo-alto` and show that it cannot be edited: the report owns it,
 and the next PAN change rewrites it.
@@ -590,7 +603,7 @@ Why policy routing: the IXR-D2L has no ACL redirect action, and on SR Linux
 | Step | Time |
 |------|------|
 | PAN commit, then EDA reflects it | 2 to 5 min |
-| AssociationPolicies to policy built | about 1 min |
+| AssociationPolicies to groups RESOLVED | about 1 min |
 | Tag or untag an IP to the leaf changing | under 1 min |
 | `test` (waits for the PAN traffic log) | about 2 min |
 | Baseline | 5 to 8 min |
@@ -600,7 +613,9 @@ Why policy routing: the IXR-D2L has no ACL redirect action, and on SR Linux
 | Symptom | Cause and fix |
 |---------|---------------|
 | `baseline` says hosts not running | Run `bash scripts/fw-demo-hosts.sh deploy`. A host container restart loses its cable; deploy re-creates it |
-| A group stays UNRESOLVED `GROUPTAG_NOT_ASSOCIATED` | Its AssociationPolicy is missing or names a different VLAN |
+| A group stays NOT_ATTACHED after step 2 | Its AssociationPolicy is missing or names another GroupTag |
+| A group is UNRESOLVED `MEMBER_OUTSIDE_TAG_TARGETS` | Its AssociationPolicy names a VLAN that is not the member's subnet |
+| A group is UNRESOLVED `HOST_MEMBER_NOT_SUPPORTED` | It holds a /32. A GroupTag is a whole fabric subnet; use the subnet, or watch the host instead (layer 4) |
 | A rule is UNSUPPORTED `PRECEDENCE_AMBIGUOUS` | An earlier exported rule overlaps it with a different action. Narrow the service |
 | A group is `GROUP_NAME_NOT_LOWERCASE` | Rename the PAN group in lower case |
 | The steer row is ARMED after tagging | The tag name differs from the dynamic group's match, or the collector has not polled yet (30 s) |
