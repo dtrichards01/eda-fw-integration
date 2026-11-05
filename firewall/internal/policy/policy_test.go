@@ -173,9 +173,9 @@ func TestWithoutAssociationsThePolicyDerivesOverTheSubnetNetworks(t *testing.T) 
 	for _, g := range rep.Derived.GroupTags {
 		tags = append(tags, g.Name+"="+g.AddressGroup)
 	}
-	want := []string{"eda-red=eda-red", "eda-blue=eda-blue", "eda-green=eda-green", "web-servers=web-servers", "dag-web=dag-web"}
+	want := []string{"eda-red=eda-red", "eda-blue=eda-blue", "eda-green=eda-green"}
 	if !reflect.DeepEqual(tags, want) {
-		t.Fatalf("every lower-case group an exported rule names becomes a GroupTag: %v", tags)
+		t.Fatalf("only the groups a translated rule uses become GroupTags, not web-servers or dag-web: %v", tags)
 	}
 	for _, r := range rep.Rules {
 		if r.PathState != "NOT_MANAGED" || r.BypassAuthorisation != "NOT_AUTHORISED" {
@@ -329,37 +329,58 @@ func TestARoutedInterfaceSubnetIsAnAttachment(t *testing.T) {
 	}
 }
 
-func TestOperatorGroupTagsAreUsedAndOnlyTheRestDerive(t *testing.T) {
-	rep := Evaluate(labConfig(), alignedSnapshot(t), taggedEDA())
+func derivedNames(rep Report) []string {
 	var tags []string
 	for _, g := range rep.Derived.GroupTags {
 		tags = append(tags, g.Name)
 	}
-	if !reflect.DeepEqual(tags, []string{"web-servers", "dag-web"}) {
+	return tags
+}
+
+func TestOperatorGroupTagsAreUsedAndOnlyTheRestDerive(t *testing.T) {
+	eda := taggedEDA()
+	delete(eda.GroupTags, "eda-green")
+	rep := Evaluate(labConfig(), alignedSnapshot(t), eda)
+	if tags := derivedNames(rep); !reflect.DeepEqual(tags, []string{"eda-green"}) {
 		t.Fatalf("derived %v", tags)
 	}
-	associated := taggedEDA()
-	associated.TagTargets["web-servers"] = []string{"vlan/pan-outside"}
-	if rep2 := Evaluate(labConfig(), alignedSnapshot(t), associated); len(rep2.Derived.GroupTags) != 2 {
-		t.Fatalf("an association does not change who makes the tag: %+v", rep2.Derived.GroupTags)
+	if g := group(t, rep, "eda-red"); g.TagSource != TagOperator {
+		t.Fatalf("RED %+v", g)
+	}
+	delete(eda.TagTargets, "eda-green")
+	if tags := derivedNames(Evaluate(labConfig(), alignedSnapshot(t), eda)); !reflect.DeepEqual(tags, []string{"eda-green"}) {
+		t.Fatalf("an association does not change who makes the tag: %v", tags)
+	}
+}
+
+func TestOnlyGroupsATranslatedRuleUsesDerive(t *testing.T) {
+	rep := Evaluate(labConfig(), alignedSnapshot(t), labEDA())
+	for _, name := range []string{"web-servers", "dag-web"} {
+		if g := group(t, rep, name); g.TagSource != TagDerived || g.State != GroupUnresolved {
+			t.Fatalf("%s is still shown: %+v", name, g)
+		}
+	}
+	if tags := derivedNames(rep); !reflect.DeepEqual(tags, []string{"eda-red", "eda-blue", "eda-green"}) {
+		t.Fatalf("a group only rejected rules use is not derived: %v", tags)
+	}
+	snap := alignedSnapshot(t)
+	setAddress(snap, "eda-green-subnet", "10.99.0.0/24")
+	if tags := derivedNames(Evaluate(labConfig(), snap, labEDA())); !reflect.DeepEqual(tags, []string{"eda-red", "eda-blue"}) {
+		t.Fatalf("GREEN's only rule no longer translates: %v", tags)
 	}
 }
 
 func TestAGroupTagAnotherFirewallDerivesIsUsedNotDerived(t *testing.T) {
-	eda := taggedEDA()
-	eda.ClaimedTags = map[string]string{"web-servers": "fortigate", "dag-web": "palo-alto"}
+	eda := labEDA()
+	eda.ClaimedTags = map[string]string{"eda-red": "fortigate", "eda-blue": "palo-alto"}
 	rep := Evaluate(labConfig(), alignedSnapshot(t), eda)
-	if s := group(t, rep, "web-servers"); s.TagSource != TagClaimedBy+"fortigate" {
-		t.Fatalf("web-servers %+v", s)
+	if s := group(t, rep, "eda-red"); s.TagSource != TagClaimedBy+"fortigate" {
+		t.Fatalf("eda-red %+v", s)
 	}
-	var tags []string
-	for _, g := range rep.Derived.GroupTags {
-		tags = append(tags, g.Name)
-	}
-	if !reflect.DeepEqual(tags, []string{"dag-web"}) {
+	if tags := derivedNames(rep); !reflect.DeepEqual(tags, []string{"eda-blue", "eda-green"}) {
 		t.Fatalf("a firewall's own claim still derives: %v", tags)
 	}
-	if rep.Derived.Hash == Evaluate(labConfig(), alignedSnapshot(t), taggedEDA()).Derived.Hash {
+	if rep.Derived.Hash == Evaluate(labConfig(), alignedSnapshot(t), labEDA()).Derived.Hash {
 		t.Fatal("the derived GroupTags are part of the hash")
 	}
 }

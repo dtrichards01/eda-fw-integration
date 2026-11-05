@@ -9,6 +9,6 @@ spec:
       catalog: private-catalog-eda
       version:
         type: semver
-        value: v1.9.1
+        value: v1.9.2
   dryRun: false
   operation: install

@@ -25,7 +25,8 @@ firewall's.
    upper case (`EDA-RED`) is shown with GROUP_NAME_NOT_LOWERCASE and every
    rule that uses it is rejected, so name groups on the firewall as GroupTags
    (`eda-red`). If the operator already has that GroupTag it is used;
-   otherwise the report derives it. Another invalid name is shown with
+   otherwise the report derives it, but only if a translated rule uses the
+   group (v1.9.2). A group only rejected rules use is shown and not built. Another invalid name is shown with
    GROUPTAG_NAME_INVALID. Where the GroupTag is attached comes from the
    operator's AssociationPolicies. A GroupTag with no AssociationPolicy is
    shown with GROUPTAG_NOT_ASSOCIATED. If its members pass the subnet checks

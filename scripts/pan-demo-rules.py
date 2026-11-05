@@ -16,11 +16,12 @@ candidate config.
 Talks to the PAN through the XML API only, with the credentials of the
 palo-alto Firewall's Secret (read with kubectl). Never prints a secret.
 Does not touch EDA, the demo hosts, the watch rule or any other PAN object.
-Once committed, EDA derives GroupTags eda-red, eda-blue, eda-green and
-eda-red-1 within about 30 seconds and translates the first four rules. The
+Once committed, EDA translates the first four rules within about 30 seconds
+into policy fw-palo-alto and GroupTags eda-red, eda-blue and eda-green. The
 fifth, EDA-BLUE-to-RED1-SSH, is the bad rule: its destination group holds a
 /32, so EDA rejects it (UNSUPPORTED, IDENTITY_UNRESOLVED; the group shows
-HOST_MEMBER_NOT_SUPPORTED) and the firewall alone enforces it.
+HOST_MEMBER_NOT_SUPPORTED), builds nothing for it, and the firewall alone
+enforces it.
 
 To remove them by hand in the PAN UI instead of `remove`, see "Cleaning up by
 hand in the PAN UI" in firewall/docs/DEMO-HYBRID-WATCH.md.

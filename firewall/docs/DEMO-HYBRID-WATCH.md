@@ -1,6 +1,6 @@
 # Hybrid WATCH demo: firewall rules, fabric microsegmentation and per-host inspection
 
-A step-by-step guide for `firewall.eda.labs` v1.9.1 on EDA #2, namespace
+A step-by-step guide for `firewall.eda.labs` v1.9.2 on EDA #2, namespace
 `clab-srl-leaf-spine-dcgw`. It starts from an empty Palo Alto rule base.
 Each layer is added on top of the last, and the lab is reset at the end so
 the demo can be run again.
@@ -271,7 +271,8 @@ adds the same four rules plus a fifth, `EDA-BLUE-to-RED1-SSH`, to group
 `eda-red-1`, which holds only red-1's address 10.31.1.10/32. A GroupTag is a
 whole fabric subnet, so EDA rejects that rule: UNSUPPORTED with
 `IDENTITY_UNRESOLVED: eda-red-1`, and the group shows
-`HOST_MEMBER_NOT_SUPPORTED`. The other four still translate, and the PAN
+`HOST_MEMBER_NOT_SUPPORTED`. EDA builds nothing for it: there is no GroupTag
+`eda-red-1` and no entry (v1.9.2). The other four still translate, and the PAN
 alone enforces the fifth. `fw-demo.sh baseline` or `pan-demo-rules.py remove`
 removes it too; to do it in the UI, see
 [Cleaning up by hand in the PAN UI](#cleaning-up-by-hand-in-the-pan-ui).
@@ -588,9 +589,9 @@ names it.
 
 **What EDA does by itself.** About 30 seconds after the commit, report
 `palo-alto` shows Exported 0. EDA then removes `fw-palo-alto` and the
-derived GroupTags (`eda-red`, `eda-blue`, `eda-green`, and `eda-red-1` if
-present). Nothing else is left in EDA: the rules never create
-AssociationPolicies.
+derived GroupTags `eda-red`, `eda-blue` and `eda-green`. Nothing else is
+left in EDA: the rules never create AssociationPolicies, and the bad rule's
+group `eda-red-1` never became a GroupTag.
 
 **If a script then refuses with "uncommitted changes",** the UI left
 something staged. Commit or discard it in the UI (**Commit, Revert

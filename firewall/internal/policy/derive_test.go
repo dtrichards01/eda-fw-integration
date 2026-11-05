@@ -181,6 +181,13 @@ func TestTheDemoRulesDeriveAndTheHostRuleIsRejected(t *testing.T) {
 	if g := group(t, rep, "eda-red-1"); g.State != GroupUnresolved || !hasReason(g.Reasons, "HOST_MEMBER_NOT_SUPPORTED") {
 		t.Fatalf("host group %+v", g)
 	}
+	var tags []string
+	for _, g := range rep.Derived.GroupTags {
+		tags = append(tags, g.Name)
+	}
+	if !reflect.DeepEqual(tags, []string{"eda-red", "eda-blue", "eda-green"}) {
+		t.Fatalf("the rejected rule's group eda-red-1 is not derived: %v", tags)
+	}
 	for _, name := range []string{"eda-red", "eda-blue", "eda-green"} {
 		if g := group(t, rep, name); g.State != GroupNotAttached {
 			t.Fatalf("%s %+v", name, g)
@@ -210,7 +217,7 @@ func TestDerivedGroupTagsTranslateOnceTheOperatorAssociatesThem(t *testing.T) {
 	eda := taggedEDA()
 	eda.GroupTags = map[string]bool{}
 	rep := Evaluate(labConfig(), alignedSnapshot(t), eda)
-	if len(rep.Derived.Policy.Entries) != 3 || len(rep.Derived.GroupTags) != 5 {
+	if len(rep.Derived.Policy.Entries) != 3 || len(rep.Derived.GroupTags) != 3 {
 		t.Fatalf("tags %+v entries %+v", rep.Derived.GroupTags, rep.Derived.Policy.Entries)
 	}
 	if red := group(t, rep, "eda-red"); red.State != GroupResolved || red.TagSource != TagDerived {

@@ -7,7 +7,7 @@ spec:
   version: v1alpha1
   title: Firewalls
   description: Lab prototype for two firewall use cases. Not a product. A product needs the Push Pull Provider first; development work for the FW Integration App is tracked for sometime in 2027.
-  image: ghcr.io/dtrichards01/private-eda-registry/firewall:v1.9.1
+  image: ghcr.io/dtrichards01/private-eda-registry/firewall:v1.9.2
   author: dtrichards01
   gitPathPrefix: /
   supportedEndpoints:

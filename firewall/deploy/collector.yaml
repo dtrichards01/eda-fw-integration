@@ -64,7 +64,7 @@ spec:
         - name: ghcr-dtrichards01
       containers:
         - name: fwstatus
-          image: ghcr.io/dtrichards01/private-eda-registry/fwstatus:v1.9.1
+          image: ghcr.io/dtrichards01/private-eda-registry/fwstatus:v1.9.2
           args: ["-all-namespaces", "-interval", "30s"]
           resources:
             requests:

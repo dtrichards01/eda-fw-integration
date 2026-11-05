@@ -48,9 +48,8 @@ def derived_resources(cr):
     """The GroupTags, policy and steering Configlets for one report, or []
     unless the collector set generation Enabled (the Firewall allows policy
     generation, nothing blocks it, and EDA has not refused this translation).
-    Rejected keeps only the GroupTags. The policy needs at least one translated
-    rule; the GroupTags do not, so the operator can associate them before any
-    rule translates."""
+    Rejected keeps only the GroupTags. The collector lists only the GroupTags
+    the policy entries use, so both need at least one translated rule."""
     spec = (cr or {}).get("spec") or {}
     derived = spec.get("derived")
     firewall = spec.get("firewall")

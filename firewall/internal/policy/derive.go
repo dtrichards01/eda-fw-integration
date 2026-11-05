@@ -7,7 +7,7 @@ import (
 )
 
 // derive makes a GroupTag of every address group whose tag this firewall
-// owns, and translates every fabric-enforceable rule into entries of one
+// owns and a translated rule uses, and translates every fabric-enforceable rule into entries of one
 // MicroSegmentationPolicy, in rule order. Each rule maps one-for-one: one
 // source GroupTag, one destination GroupTag, and one entry per protocol and
 // port. Nothing is merged or widened. The policy applies to the virtual
@@ -17,13 +17,6 @@ func (e evaluator) derive(rules []RuleResult, groups []GroupResult, eda EDAView)
 	d := &Derived{
 		Profile: Profile,
 		Policy:  DerivedPolicy{Name: PolicyPrefix + e.cfg.Firewall, VirtualNetworks: []string{}, Entries: []DerivedEntry{}},
-	}
-	made := map[string]bool{}
-	for _, g := range groups {
-		if g.TagSource == TagDerived && !made[g.GroupTag] {
-			made[g.GroupTag] = true
-			d.GroupTags = append(d.GroupTags, DerivedGroupTag{Name: g.GroupTag, AddressGroup: g.AddressGroup})
-		}
 	}
 	byID := map[string]Rule{}
 	for _, r := range e.snap.Rules {
@@ -57,6 +50,17 @@ func (e evaluator) derive(rules []RuleResult, groups []GroupResult, eda EDAView)
 		d.Policy.Entries = append(d.Policy.Entries, entries...)
 		for _, v := range append(append([]string{}, src.virtualNetworks...), dst.virtualNetworks...) {
 			vnets[v] = true
+		}
+	}
+	used := map[string]bool{}
+	for _, entry := range d.Policy.Entries {
+		used[entry.SourceGroupTag], used[entry.DestinationGroupTag] = true, true
+	}
+	made := map[string]bool{}
+	for _, g := range groups {
+		if g.TagSource == TagDerived && used[g.GroupTag] && !made[g.GroupTag] {
+			made[g.GroupTag] = true
+			d.GroupTags = append(d.GroupTags, DerivedGroupTag{Name: g.GroupTag, AddressGroup: g.AddressGroup})
 		}
 	}
 	for v := range vnets {

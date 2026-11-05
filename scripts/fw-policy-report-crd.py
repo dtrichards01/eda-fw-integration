@@ -174,7 +174,7 @@ derived = obj({
         "entries": f(arr(derived_entry), "Entries", "Policy entries in rule order.", 30),
     }), "Policy", "The MicroSegmentationPolicy built when generation is Enabled.", 10),
     "groupTags": f(arr(obj({"name": f(S, "Name", "GroupTag name.", 10), "addressGroup": f(S, "Address Group", "Firewall group it is made from.", 20)})),
-                   "GroupTags", "GroupTags this report builds: every lower-case group an exported rule names that has no operator GroupTag.", 20),
+                   "GroupTags", "GroupTags this report builds: every group a translated rule uses that has no operator GroupTag. A group only rejected rules use is shown under Groups and not built.", 20),
     "steering": f(arr(steer_entry), "Steering", "Policy-based routing through the firewall for rules tagged eda-watch: one row per source and destination subnet pair, both directions, whole subnets only, same router only. Built as one Configlet per leaf when generation is Enabled.", 25),
     "blockers": f(STRINGS, "Blockers", "Fabric prerequisites that are missing. With any, generation is Blocked.", 30),
     "hash": f(S, "Hash", "Hash of this translation, computed by the collector. Status Derived Hash takes the same value once EDA committed it.", 40),

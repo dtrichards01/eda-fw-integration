@@ -66,7 +66,7 @@ const (
 )
 
 // Evaluator is part of the correlation ID, so a changed evaluator re-reports.
-const Evaluator = "policy-eval/8"
+const Evaluator = "policy-eval/9"
 
 // PolicyPrefix names the one MicroSegmentationPolicy per firewall.
 const PolicyPrefix = "fw-"

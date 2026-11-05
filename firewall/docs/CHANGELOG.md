@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.9.2
+
+- A GroupTag is derived only for a group that a translated rule uses. Before, every lower-case group an exported rule named became a GroupTag, so a rejected rule still built one. The bad demo rule's group `eda-red-1` (a `/32`) was the example, along with `web-servers` and `dag-web` in the captured lab policy. Groups only rejected rules use are still listed under Groups with their reasons. The v1.8.0 reason for deriving them early, so the operator could associate before any rule translated, ended with v1.9.1
+- If a rule stops translating and its group is used by no other translated rule, the derived GroupTag is removed. An AssociationPolicy that still names it makes EDA refuse the change, and the report goes Rejected until the AssociationPolicy is removed. Deleting the group on the PAN already did the same
+- Evaluator `policy-eval/9`
+- No install order: no API change
+- Live, 2026-11-05: `pan-demo-rules.py add` (five rules) gave GroupTags `eda-red`, `eda-blue` and `eda-green` only, with `eda-red-1` listed as UNRESOLVED and not built, and `fw-palo-alto` with six entries. `remove` then cleared all of it
+
 ## v1.9.1
 
 - The MicroSegmentationPolicy derives as soon as the firewall rules are committed, before any AssociationPolicy exists. Before, a group without an AssociationPolicy was UNRESOLVED (`GROUPTAG_NOT_ASSOCIATED`) and its rules were held back, so only the GroupTags appeared. Attaching the GroupTags stays with the operator
