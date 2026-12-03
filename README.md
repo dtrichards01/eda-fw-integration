@@ -5,10 +5,8 @@ Palo Alto and FortiGate firewalls, learns the policy committed on the
 firewall, enforces the parts the fabric can enforce as EDA microsegmentation,
 and sends chosen hosts through the firewall for full inspection.
 
-> **Status: lab prototype, not a product.** A product needs the Push Pull
-> Provider first; development work for the FW Integration App is tracked for
-> sometime in 2027. In this prototype a collector (`fwstatus`) stands in for
-> the Push Pull Provider as the interface between EDA and the firewall APIs.
+> **Status: lab prototype, not a product.** 
+>  In this prototype a collector (`fwstatus`) stands in as a commit provider as the interface between EDA and the firewall APIs.
 
 Current release: **v1.9.2**, installed on the lab EDA (Talos EDA #2,
 namespace `clab-srl-leaf-spine-dcgw`). See the
