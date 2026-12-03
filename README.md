@@ -256,8 +256,8 @@ Things that are easy to get wrong:
   subnet can be watched (steered), but they can't be GroupTags.
 - **AssociationPolicies stay with the operator.** EDA never infers where a
   GroupTag attaches from IP addresses.
-- **Lab only:** one lab EDA, lab credentials, and a collector that a product
-  would replace with the Push Pull Provider.
+- **Lab only:** one lab EDA, lab credentials, and a collector acting as the
+  commit provider.
 
 ## Related repositories
 
