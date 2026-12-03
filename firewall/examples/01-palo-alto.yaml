@@ -13,8 +13,9 @@ spec:
     secretRef: palo-alto-admin
     insecureSkipVerify: true
   # Policy Report Enabled reads the rules tagged eda-export-to-gbp and keeps
-  # Firewall Policy Report palo-alto. Policy Generation Enabled also derives a
-  # GroupTag per address group (eda-red) and MicroSegmentationPolicy fw-palo-alto.
+  # Firewall Policy Report palo-alto. Policy Generation Enabled also derives
+  # MicroSegmentationPolicy fw-palo-alto and a GroupTag (eda-red) for each
+  # address group a translated rule uses.
   policyReport: Enabled
   policyGeneration: Enabled
   # policyScope: vsys1

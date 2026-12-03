@@ -6,7 +6,7 @@ microsegmentation policy, and the lab evidence for each checklist gate.
 Status values are the checklist's own. Only the gate owners can record PASS,
 so evidenced gates are marked "lab evidence" and stay OPEN on the checklist.
 
-## What runs today (v1.8.9)
+## What runs today (v1.9.2)
 
 Policy is defined on the firewall, learnt in EDA, and built in the
 Microsegmentation app as derived resources: the firewall's address groups
@@ -48,13 +48,15 @@ firewall's.
    matches.
 3. The rules the built-in profile `microseg-1to1/1` expresses one-for-one
    become the entries of one MicroSegmentationPolicy, `fw-<firewall>`, in
-   rule order, over the virtual networks where its GroupTags are attached.
-   The translation is always on the report (`spec.derived`).
+   rule order, over the virtual networks where its GroupTags are attached,
+   or for a GroupTag not attached yet, the virtual networks of its subnets
+   (v1.9.1). The translation is always on the report (`spec.derived`).
 4. With the Firewall's Policy Generation Enabled, the report config intent
    emits the derived GroupTags and that one policy. They are derived
    resources of the report: read-only in the UI, re-asserted by EDA, and
-   removed when generation goes off. The GroupTags are built even before any
-   rule translates, so they can be associated.
+   removed when generation goes off. Only the GroupTags a translated rule
+   uses are built (v1.9.2). The policy exists as soon as the rules are
+   committed and matches traffic once the operator attaches the GroupTags.
 5. Every firewall commit changes the snapshot, and therefore the
    translation. The next report write replaces the policy.
 

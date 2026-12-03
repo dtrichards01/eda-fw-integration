@@ -2,7 +2,7 @@
 
 This lab app is a concept prototype, not a product. The summary, the two use cases, and what a product would need are in [SUMMARY.md](SUMMARY.md). A product needs the Push Pull Provider first, as the interface between EDA and the firewall API; development work for the FW Integration App is tracked for sometime in 2027.
 
-This file is the `pan-d3l` operational writeup, including the topology diagram.
+This file is the operational writeup for the lab `clab-srl-leaf-spine-dcgw`, including the topology diagram. The retired `pan-d3l` lab is kept below for reference.
 The resource intents and the collector's Palo Alto and FortiGate API path are in [SUMMARY.md](SUMMARY.md).
 Palo Alto and FortiGate are not TopoNodes. Each firewall is a `Firewall`
 resource. Each NIC is a `FirewallInterface`.

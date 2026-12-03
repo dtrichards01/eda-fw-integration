@@ -1,7 +1,10 @@
 # Firewall prototype
 
 This is a concept prototype, not a product. The feature set is limited and
-covers two lab use cases on Talos EDA #2, namespace `clab-pan-d3l`.
+covers two lab use cases on Talos EDA #2, namespace
+`clab-srl-leaf-spine-dcgw` (the `clab-pan-d3l` lab was retired on
+2026-11-01), plus firewall policy translated into fabric microsegmentation
+and per-host inspection (hybrid WATCH).
 
 A product needs the Push Pull Provider first, as the interface between EDA
 and the firewall API; development work for the FW Integration App is
